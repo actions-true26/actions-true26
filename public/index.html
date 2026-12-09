@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f5f4a">
+  <title>Actions</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a href="#/home" class="brand"><img src="/icon.svg" alt="" width="28" height="28"><span id="school-name">Actions</span></a>
+    <span id="net" class="net" hidden></span>
+    <nav id="nav" hidden>
+      <a href="#/check">เช็กชื่อ</a>
+      <a href="#/report">สรุป</a>
+      <a href="#/admin" data-role="admin">ผู้ดูแล</a>
+      <button id="logout" class="link">ออก</button>
+    </nav>
+  </header>
+  <main id="app"><p class="muted">กำลังโหลด…</p></main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

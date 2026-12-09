@@ -1,0 +1,665 @@
+// ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
+const $ = (s, el = document) => el.querySelector(s);
+const app = $('#app');
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const state = { me: null, settings: null, status: null };
+
+// ---------- เรียก API ----------
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: { 'content-type': 'application/json', 'x-at26': '1' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: 'same-origin',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = new Error(data.error || `เกิดข้อผิดพลาด (${res.status})`);
+    e.status = res.status;
+    throw e;
+  }
+  return data;
+}
+const GET = (p) => api('GET', p);
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function formData(form) {
+  return Object.fromEntries(new FormData(form).entries());
+}
+
+// ผูกฟอร์มกับฟังก์ชันส่ง แสดงข้อผิดพลาดใต้ฟอร์ม
+function onSubmit(form, fn) {
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = form.querySelector('button[type=submit]');
+    const out = form.querySelector('.out') || form.appendChild(Object.assign(document.createElement('p'), { className: 'out' }));
+    out.className = 'out';
+    out.textContent = '';
+    btn && (btn.disabled = true);
+    try {
+      await fn(formData(form), out);
+    } catch (e) {
+      out.className = 'out err';
+      out.textContent = e.message;
+    } finally {
+      btn && (btn.disabled = false);
+    }
+  });
+}
+
+const todayTH = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+// เวลาในฐานข้อมูลเป็น UTC แสดงเป็นเวลาไทย
+const thaiTime = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const thaiDate = (d) => new Date(d + 'T00:00:00+07:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
+// ---------- อ่านไฟล์ CSV (Excel → Save As → CSV UTF-8) ----------
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const rows = [];
+  let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') q = false;
+      else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); cell = '';
+      if (row.some((c) => c.trim())) rows.push(row);
+      row = [];
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some((c) => c.trim())) rows.push(row);
+  return rows;
+}
+
+// แปลงหัวตารางภาษาไทย/อังกฤษ และรูปแบบชั้นจาก DMC ให้เป็นรูปแบบเดียว
+const STUDENT_COLS = {
+  student_code: ['เลขประจำตัว', 'เลขประจำตัวนักเรียน', 'รหัสนักเรียน', 'student_code', 'id'],
+  prefix: ['คำนำหน้า', 'คำนำหน้าชื่อ', 'prefix'],
+  first_name: ['ชื่อ', 'first_name', 'name'],
+  last_name: ['นามสกุล', 'last_name', 'surname'],
+  gender: ['เพศ', 'gender', 'sex'],
+  class: ['ชั้น/ห้อง', 'ห้องเรียน', 'class'],
+  grade: ['ชั้น', 'ระดับชั้น', 'grade'],
+  room: ['ห้อง', 'room'],
+  number: ['เลขที่', 'number', 'no'],
+};
+const STAFF_COLS = {
+  display_name: ['ชื่อ-สกุล', 'ชื่อ', 'display_name', 'name'],
+  email: ['อีเมล', 'email'],
+  homeroom: ['ครูประจำชั้น', 'ห้องประจำชั้น', 'homeroom'],
+};
+
+function mapRows(rows, cols) {
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const idx = {};
+  for (const [key, names] of Object.entries(cols)) {
+    const i = head.findIndex((h) => names.some((n) => n.toLowerCase() === h));
+    if (i >= 0) idx[key] = i;
+  }
+  return rows.slice(1).map((r) => Object.fromEntries(Object.entries(idx).map(([k, i]) => [k, (r[i] || '').trim()])));
+}
+
+function normGrade(g) {
+  g = String(g || '').replace(/\s/g, '');
+  let m;
+  if ((m = g.match(/^มัธยมศึกษาปีที่(\d)$/))) return `ม.${m[1]}`;
+  if ((m = g.match(/^ประถมศึกษาปีที่(\d)$/))) return `ป.${m[1]}`;
+  if ((m = g.match(/^อนุบาล(?:ปีที่)?(\d)$/))) return `อ.${m[1]}`;
+  if ((m = g.match(/^([มปอ])\.?(\d)$/))) return `${m[1]}.${m[2]}`;
+  return g;
+}
+
+function studentRows(text) {
+  return mapRows(parseCSV(text), STUDENT_COLS).map((r) => ({
+    ...r,
+    class: r.class ? normGrade(r.class.split('/')[0]) + (r.class.includes('/') ? '/' + r.class.split('/')[1].trim() : '') : `${normGrade(r.grade)}/${r.room}`,
+  }));
+}
+
+// ---------- คิวเช็กชื่อออฟไลน์ ----------
+const QKEY = 'at26_queue';
+const loadQ = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch { return []; } };
+const saveQ = (q) => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch {} updateNet(); };
+const opId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+
+function updateNet() {
+  const n = loadQ().length;
+  const el = $('#net');
+  el.hidden = navigator.onLine && !n;
+  el.textContent = !navigator.onLine ? `ออฟไลน์ · รอส่ง ${n}` : `รอส่ง ${n}`;
+}
+
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !navigator.onLine) return;
+  const q = loadQ();
+  if (!q.length) return updateNet();
+  flushing = true;
+  try {
+    const batch = q.slice(0, 300);
+    const { results } = await api('POST', '/api/attendance/ops', { ops: batch });
+    const done = new Set(results.filter((r) => r.status !== 'error').map((r) => r.op_id));
+    const failed = results.filter((r) => r.status === 'error');
+    // รายการที่ผิด (เช่น ไม่มีสิทธิ์) เอาออกจากคิวและแจ้ง ไม่ส่งวนซ้ำ
+    for (const f of failed) done.add(f.op_id);
+    saveQ(loadQ().filter((o) => !done.has(o.op_id)));
+    if (failed.length) toast(`บันทึกไม่ได้ ${failed.length} รายการ: ${failed[0].error}`);
+    if (loadQ().length) setTimeout(flushQueue, 500);
+  } catch (e) {
+    if (e.status === 401) toast('หมดเวลาเข้าระบบ กรุณาเข้าระบบใหม่ ข้อมูลที่รอส่งยังอยู่');
+  } finally {
+    flushing = false;
+    updateNet();
+  }
+}
+addEventListener('online', flushQueue);
+addEventListener('offline', updateNet);
+setInterval(flushQueue, 30000);
+
+// ---------- หน้า ----------
+const pages = {};
+
+pages.claim = async () => {
+  app.innerHTML = `
+    <h1>ตั้งค่าระบบครั้งแรก</h1>
+    <div class="card">
+      <p class="muted">กรอกรหัสติดตั้งที่ได้จาก actions.info แล้วสร้างบัญชีผู้ดูแลหลักของโรงเรียน</p>
+      ${state.status.secrets_ok ? '' : '<p class="err">ยังไม่ได้ตั้งค่า SETUP_CODE หรือ APP_SECRET ใน Cloudflare ดูคู่มือติดตั้งขั้นที่ 3</p>'}
+      <form id="f">
+        <label>รหัสติดตั้ง</label><input name="setup_code" required autocomplete="off">
+        <label>ชื่อ-สกุลผู้ดูแล</label><input name="display_name" required>
+        <label>อีเมล</label><input name="email" type="email" required autocomplete="username">
+        <label>รหัสผ่าน (อย่างน้อย 10 ตัว)</label><input name="password" type="password" minlength="10" required autocomplete="new-password">
+        <div class="actions"><button type="submit">สร้างบัญชีผู้ดูแล</button></div>
+      </form>
+    </div>`;
+  onSubmit($('#f'), async (d) => {
+    await api('POST', '/api/setup/claim', d);
+    location.hash = '#/setup';
+    await boot();
+  });
+};
+
+const LOGIN_ERR = {
+  google_off: 'โรงเรียนยังไม่ได้เปิดการเข้าระบบด้วย Google',
+  google_domain: 'ต้องใช้บัญชี Google ของโรงเรียน',
+  no_account: 'ไม่พบบัญชีนี้ในระบบ ติดต่อผู้ดูแลให้เพิ่มอีเมลของท่าน',
+  disabled: 'บัญชีนี้ถูกปิดการใช้งาน',
+  state: 'การเข้าระบบหมดเวลา ลองใหม่อีกครั้ง',
+};
+
+pages.login = async (params) => {
+  const err = params.get('err');
+  const g = state.settings?.login?.google;
+  app.innerHTML = `
+    <h1>เข้าระบบ</h1>
+    <div class="card">
+      ${err ? `<p class="err">${esc(LOGIN_ERR[err] || 'เข้าระบบไม่สำเร็จ')}</p>` : ''}
+      ${g ? `<p><a class="btn" href="/api/auth/google/start">เข้าระบบด้วย Google${state.settings.login.google_hd ? ` (@${esc(state.settings.login.google_hd)})` : ''}</a></p><p class="muted small">หรือใช้อีเมลและรหัสผ่าน</p>` : ''}
+      <form id="f">
+        <label>อีเมล</label><input name="email" type="email" required autocomplete="username">
+        <label>รหัสผ่าน</label><input name="password" type="password" required autocomplete="current-password">
+        <div class="actions"><button type="submit" class="${g ? 'ghost' : ''}">เข้าระบบ</button></div>
+      </form>
+    </div>`;
+  onSubmit($('#f'), async (d) => {
+    await api('POST', '/api/auth/login', d);
+    location.hash = '#/home';
+    await boot();
+  });
+};
+
+pages.invite = async (params, token) => {
+  app.innerHTML = `
+    <h1>ตั้งรหัสผ่าน</h1>
+    <div class="card"><form id="f">
+      <p class="muted">ยินดีต้อนรับ ตั้งรหัสผ่านเพื่อเข้าระบบครั้งต่อไป (หรือใช้ Google ถ้าโรงเรียนเปิดไว้)</p>
+      <label>รหัสผ่านใหม่ (อย่างน้อย 10 ตัว)</label><input name="password" type="password" minlength="10" required autocomplete="new-password">
+      <div class="actions"><button type="submit">บันทึกและเข้าระบบ</button></div>
+    </form></div>`;
+  onSubmit($('#f'), async (d) => {
+    await api('POST', '/api/auth/accept-invite', { token, password: d.password });
+    location.hash = '#/home';
+    await boot();
+  });
+};
+
+pages.home = async () => {
+  const [{ classrooms, slots, term }] = await Promise.all([GET('/api/classrooms')]);
+  const me = state.me;
+  const isAdmin = me.user.roles.includes('admin');
+  const mine = classrooms.filter((c) => c.mine);
+  app.innerHTML = `
+    <h1>สวัสดี ${esc(me.user.display_name)}</h1>
+    ${!term ? `<div class="card"><p class="err">ยังไม่มีภาคเรียนปัจจุบัน</p>${isAdmin ? '<a class="btn" href="#/setup">ไปตั้งค่าภาคเรียน</a>' : '<p class="muted">แจ้งผู้ดูแลระบบ</p>'}</div>` : `
+    <p class="muted">${thaiDate(me.today)} · ภาคเรียน ${term.term_no}/${term.year_be}</p>
+    ${mine.length ? `<h2>ห้องประจำชั้น: เช็กเข้าแถว</h2><div class="grid">${mine.map((c) => `<a class="tile mine" href="#/check?c=${c.id}&s=0"><b>${esc(c.label)}</b><span class="muted">${c.students} คน</span></a>`).join('')}</div>` : ''}
+    <h2>เช็กชื่อรายคาบ</h2>
+    <p><a class="btn ghost" href="#/check">เลือกห้องและคาบ</a> <a class="btn ghost" href="#/report">สรุปวันนี้</a></p>
+    <p class="muted small">มีคาบ ${slots.filter((s) => s.slot > 0).length} คาบ · เข้าแถว ${esc(slots.find((s) => s.slot === 0)?.starts || '-')}</p>`}`;
+};
+
+pages.check = async (params) => {
+  const { classrooms, slots, term } = await GET('/api/classrooms');
+  if (!term) return (app.innerHTML = '<p class="err">ยังไม่มีภาคเรียนปัจจุบัน</p>');
+  const c = Number(params.get('c')) || classrooms.find((x) => x.mine)?.id || classrooms[0]?.id;
+  const s = Number(params.get('s') || 0);
+  const d = params.get('d') || todayTH();
+  app.innerHTML = `
+    <h1>เช็กชื่อ</h1>
+    <div class="card row">
+      <div><label>ห้อง</label><select id="c">${classrooms.map((x) => `<option value="${x.id}" ${x.id === c ? 'selected' : ''}>${esc(x.label)}${x.mine ? ' ★' : ''}</option>`).join('')}</select></div>
+      <div><label>ช่วง</label><select id="s">${slots.map((x) => `<option value="${x.slot}" ${x.slot === s ? 'selected' : ''}>${esc(x.label)} ${esc(x.starts)}</option>`).join('')}</select></div>
+      <div><label>วันที่</label><input id="d" type="date" value="${esc(d)}"></div>
+    </div>
+    <div id="sheet"><p class="muted">กำลังโหลดรายชื่อ…</p></div>`;
+  const go = () => (location.hash = `#/check?c=${$('#c').value}&s=${$('#s').value}&d=${$('#d').value}`);
+  $('#c').onchange = $('#s').onchange = $('#d').onchange = go;
+  if (!c) return ($('#sheet').innerHTML = '<p class="muted">ยังไม่มีห้องเรียน</p>');
+
+  const sh = await GET(`/api/attendance/sheet?classroom_id=${c}&date=${d}&slot=${s}`);
+  const pending = loadQ().filter((o) => o.classroom_id === c && o.date === d && o.slot === s);
+  const marks = new Map(sh.marks.map((m) => [m.student_id, m.code]));
+  for (const p of pending) marks.set(p.student_id, p.code); // ที่ยังไม่ส่งถือว่าเป็นค่าล่าสุด
+  const draft = new Map();
+  const codeAs = Object.fromEntries(sh.codes.map((k) => [k.code, k.counts_as]));
+  const box = $('#sheet');
+  box.innerHTML = `
+    ${sh.holiday ? `<p class="pill bad">วันหยุด: ${esc(sh.holiday)}</p>` : ''}
+    ${sh.can_mark ? '' : '<p class="err">ท่านดูได้อย่างเดียว (เช็กเข้าแถวได้เฉพาะครูประจำชั้นหรืองานกิจการนักเรียน)</p>'}
+    <div class="card">
+      <p class="muted small">${sh.students.length} คน · ${sh.session ? `เช็กล่าสุด ${esc(thaiTime(sh.session.taken_at))}` : 'ยังไม่ได้เช็ก'}
+        · ${sh.codes.map((k) => `${esc(k.short)} = ${esc(k.label)}`).join(' · ')}</p>
+      ${sh.students.length ? sh.students.map((st) => `
+        <div class="stu" data-id="${st.id}">
+          <span class="no">${esc(st.number ?? '')}</span>
+          <span class="name">${esc(st.prefix)}${esc(st.first_name)} ${esc(st.last_name)}</span>
+          <span class="codes">${sh.codes.map((k) => `<button type="button" data-code="${k.code}" data-as="${k.counts_as}" title="${esc(k.label)}" ${sh.can_mark ? '' : 'disabled'}>${esc(k.short)}</button>`).join('')}</span>
+        </div>`).join('') : '<p class="muted">ห้องนี้ยังไม่มีนักเรียน</p>'}
+    </div>
+    ${sh.can_mark && sh.students.length ? `<div class="savebar"><span class="muted" id="sum"></span><button type="button" class="ghost" id="all">ที่เหลือ = มา</button><button type="button" id="save">บันทึก</button></div>` : ''}`;
+
+  const paint = () => {
+    const counts = { present: 0, absent: 0, late: 0, leave: 0, none: 0 };
+    box.querySelectorAll('.stu').forEach((row) => {
+      const id = Number(row.dataset.id);
+      const code = draft.get(id) ?? marks.get(id);
+      row.querySelectorAll('.codes button').forEach((b) => b.classList.toggle('on', Number(b.dataset.code) === code));
+      counts[code ? codeAs[code] : 'none']++;
+    });
+    const sum = $('#sum');
+    if (sum) sum.textContent = `มา ${counts.present} · ขาด ${counts.absent} · สาย ${counts.late} · ลา ${counts.leave}${counts.none ? ` · ยังไม่เช็ก ${counts.none}` : ''}${draft.size ? ` · แก้ ${draft.size} ยังไม่บันทึก` : ''}`;
+  };
+  box.addEventListener('click', (ev) => {
+    const b = ev.target.closest('.codes button');
+    if (!b) return;
+    draft.set(Number(b.closest('.stu').dataset.id), Number(b.dataset.code));
+    paint();
+  });
+  $('#all') && ($('#all').onclick = () => {
+    const present = sh.codes.find((k) => k.counts_as === 'present')?.code || 1;
+    for (const st of sh.students) if (!draft.has(st.id) && !marks.has(st.id)) draft.set(st.id, present);
+    paint();
+  });
+  $('#save') && ($('#save').onclick = async () => {
+    if (!draft.size) return toast('ยังไม่มีอะไรเปลี่ยน');
+    const q = loadQ();
+    for (const [student_id, code] of draft) {
+      q.push({ op_id: opId(), classroom_id: c, date: d, slot: s, student_id, code });
+      marks.set(student_id, code);
+    }
+    saveQ(q);
+    draft.clear();
+    paint();
+    toast(navigator.onLine ? 'กำลังบันทึก…' : 'บันทึกในเครื่องแล้ว จะส่งเมื่อมีเน็ต');
+    await flushQueue();
+    if (navigator.onLine && !loadQ().length) toast('บันทึกแล้ว');
+  });
+  paint();
+};
+
+pages.report = async (params) => {
+  const d = params.get('d') || todayTH();
+  const s = Number(params.get('s') || 0);
+  const { slots } = await GET('/api/classrooms');
+  const r = await GET(`/api/reports/daily?date=${d}&slot=${s}`);
+  const tot = r.rows.reduce((a, x) => ({ total: a.total + x.total, present: a.present + (x.present || 0), absent: a.absent + (x.absent || 0), late: a.late + (x.late || 0), leave: a.leave + (x.leave || 0), done: a.done + (x.session_id ? 1 : 0) }), { total: 0, present: 0, absent: 0, late: 0, leave: 0, done: 0 });
+  app.innerHTML = `
+    <h1>สรุปการเช็กชื่อ</h1>
+    <div class="card row">
+      <div><label>วันที่</label><input id="d" type="date" value="${esc(d)}"></div>
+      <div><label>ช่วง</label><select id="s">${(slots || []).map((x) => `<option value="${x.slot}" ${x.slot === s ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div>
+    </div>
+    <p>เช็กแล้ว <b>${tot.done}</b>/${r.rows.length} ห้อง · มา ${tot.present} · ขาด <b class="err">${tot.absent}</b> · สาย ${tot.late} · ลา ${tot.leave} จาก ${tot.total} คน</p>
+    <div class="card" style="overflow:auto"><table>
+      <thead><tr><th>ห้อง</th><th class="num">ทั้งหมด</th><th class="num">มา</th><th class="num">ขาด</th><th class="num">สาย</th><th class="num">ลา</th><th>ผู้เช็ก</th></tr></thead>
+      <tbody>${r.rows.map((x) => `<tr>
+        <td><a href="#/check?c=${x.id}&s=${s}&d=${d}">${esc(x.label)}</a></td><td class="num">${x.total}</td>
+        ${x.session_id ? `<td class="num">${x.present}</td><td class="num">${x.absent}</td><td class="num">${x.late}</td><td class="num">${x.leave}</td><td class="small">${esc(x.taken_by)}<br><span class="muted">${esc(thaiTime(x.taken_at))}</span></td>`
+          : '<td colspan="5"><span class="pill bad">ยังไม่เช็ก</span></td>'}</tr>`).join('')}</tbody>
+    </table></div>`;
+  $('#d').onchange = $('#s').onchange = () => (location.hash = `#/report?d=${$('#d').value}&s=${$('#s').value}`);
+};
+
+// ---------- ตั้งค่าครั้งแรก (ตัวช่วยทีละขั้น) ----------
+const STEPS = [['school', 'โรงเรียน'], ['calendar', 'ภาคเรียนและเวลา'], ['classes', 'ห้องเรียน'], ['import', 'นำเข้ารายชื่อ'], ['done', 'เสร็จ']];
+
+pages.setup = async () => {
+  const st = await GET('/api/setup/status');
+  const cur = st.step === 'claim' ? 'school' : st.step;
+  const i = STEPS.findIndex((x) => x[0] === cur);
+  app.innerHTML = `<h1>ตั้งค่าโรงเรียน</h1>
+    <div class="steps">${STEPS.map((x, j) => `<span class="${j === i ? 'on' : j < i ? 'done' : ''}">${j + 1}. ${x[1]}</span>`).join('')}</div>
+    <div id="step"></div>`;
+  const next = async (step) => {
+    await api('POST', '/api/setup/step', { step });
+    pages.setup();
+  };
+  const el = $('#step');
+  if (cur === 'school') return stepSchool(el, () => next('calendar'));
+  if (cur === 'calendar') return stepCalendar(el, () => next('classes'));
+  if (cur === 'classes') return stepClasses(el, () => next('import'));
+  if (cur === 'import') return stepImport(el, () => next('done'));
+  el.innerHTML = `<div class="card"><p class="ok">ตั้งค่าเสร็จแล้ว</p><p>ครูเข้าระบบได้ด้วยลิงก์เชิญ หรือ Google ถ้าเปิดไว้ แก้ค่าทั้งหมดภายหลังได้ที่เมนูผู้ดูแล</p>
+    <div class="actions"><a class="btn" href="#/home">ไปหน้าหลัก</a><button class="ghost" id="back">ย้อนไปขั้นนำเข้า</button></div></div>`;
+  $('#back').onclick = () => next('import');
+};
+
+async function stepSchool(el, done) {
+  const s = await GET('/api/settings');
+  const sc = s.school || {};
+  el.innerHTML = `<div class="card"><form id="f">
+    <label>ชื่อโรงเรียน</label><input name="name" required value="${esc(sc.name)}">
+    <div class="row"><div><label>รหัสโรงเรียน 10 หลัก</label><input name="code" inputmode="numeric" value="${esc(sc.code)}"></div>
+    <div><label>จังหวัด</label><input name="province" value="${esc(sc.province)}"></div></div>
+    <label>ระดับที่เปิดสอน</label>
+    ${[['kindergarten', 'อนุบาล'], ['primary', 'ประถมศึกษา'], ['lower_secondary', 'มัธยมศึกษาตอนต้น'], ['upper_secondary', 'มัธยมศึกษาตอนปลาย']]
+      .map(([k, t]) => `<label style="font-weight:400"><input type="checkbox" name="stage_${k}" style="width:auto"> ${t}</label>`).join('')}
+    <div class="actions"><button type="submit">บันทึกและไปต่อ</button></div></form></div>`;
+  const grades = await GET('/api/admin/grades');
+  for (const g of grades) { const cb = el.querySelector(`[name=stage_${g.stage}]`); if (cb) cb.checked = true; }
+  onSubmit($('#f'), async (d) => {
+    const stages = Object.keys(d).filter((k) => k.startsWith('stage_')).map((k) => k.slice(6));
+    if (!stages.length) throw new Error('เลือกระดับที่เปิดสอนอย่างน้อย 1 ระดับ');
+    await api('PUT', '/api/admin/settings', { school: { name: d.name, code: d.code, province: d.province } });
+    await api('PUT', '/api/admin/grades', { stages });
+    await done();
+  });
+}
+
+async function stepCalendar(el, done) {
+  const terms = await GET('/api/admin/terms');
+  const t = terms.find((x) => x.is_current) || {};
+  const grades = await GET('/api/admin/grades');
+  const primaryOnly = grades.every((g) => ['kindergarten', 'primary'].includes(g.stage));
+  el.innerHTML = `<div class="card"><form id="f">
+    <div class="row"><div><label>ปีการศึกษา (พ.ศ.)</label><input name="year_be" type="number" required value="${esc(t.year_be || 2570)}"></div>
+    <div><label>ภาคเรียน</label><select name="term_no">${[1, 2].map((n) => `<option ${t.term_no === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+    <div class="row"><div><label>วันเปิดภาค</label><input name="starts_on" type="date" required value="${esc(t.starts_on)}"></div>
+    <div><label>วันปิดภาค</label><input name="ends_on" type="date" required value="${esc(t.ends_on)}"></div></div>
+    <div class="row"><div><label>เวลาเข้าแถว</label><input name="lineup_time" type="time" value="${esc(t.slots?.[0]?.starts || '07:50')}"></div>
+    <div><label>จำนวนคาบต่อวัน</label><input name="periods" type="number" min="1" max="12" value="${t.slots ? t.slots.length - 1 : 8}"></div></div>
+    <label>เกณฑ์ความดี/สาย/กักแถว (แม่แบบ)</label>
+    <select name="rules_template"><option value="secondary" ${primaryOnly ? '' : 'selected'}>มัธยม</option><option value="primary" ${primaryOnly ? 'selected' : ''}>ประถม</option></select>
+    <label>วันหยุดในภาคนี้ (บรรทัดละวัน: 2027-07-28 วันเฉลิมฯ)</label>
+    <textarea name="holidays" rows="4">${esc((t.holidays || []).map((h) => `${h.on_date} ${h.label}`).join('\n'))}</textarea>
+    <p class="muted small">เวลาคาบจะสร้างให้อัตโนมัติ (คาบละ 50 นาที พักเที่ยงหลังคาบ 4) ปรับละเอียดได้ในรุ่นถัดไป</p>
+    <div class="actions"><button type="submit">บันทึกและไปต่อ</button></div></form></div>`;
+  onSubmit($('#f'), async (d) => {
+    const holidays = d.holidays.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const m = l.match(/^(\d{4}-\d{2}-\d{2})\s+(.+)$/);
+      if (!m) throw new Error(`วันหยุดอ่านไม่ได้: ${l}`);
+      return { on_date: m[1], label: m[2] };
+    });
+    await api('PUT', '/api/admin/settings', { schedule: { lineup_time: d.lineup_time } });
+    await api('PUT', '/api/admin/terms', { year_be: Number(d.year_be), term_no: Number(d.term_no), starts_on: d.starts_on, ends_on: d.ends_on, is_current: true, periods: Number(d.periods), lineup_time: d.lineup_time, rules_template: d.rules_template, holidays });
+    await done();
+  });
+}
+
+async function stepClasses(el, done) {
+  const [grades, { term, classrooms }] = await Promise.all([GET('/api/admin/grades'), GET('/api/classrooms')]);
+  if (!term) return (el.innerHTML = '<p class="err">ยังไม่มีภาคเรียนปัจจุบัน ย้อนไปขั้นก่อน</p>');
+  const count = (code) => classrooms.filter((c) => c.grade_code === code).length;
+  el.innerHTML = `<div class="card"><form id="f">
+    <p class="muted">จำนวนห้องของแต่ละระดับชั้น ภาคเรียน ${term.term_no}/${term.year_be}</p>
+    <div class="grid">${grades.map((g) => `<div><label>${esc(g.label)}</label><input name="${esc(g.code)}" type="number" min="0" max="30" value="${count(g.code) || 1}"></div>`).join('')}</div>
+    <p class="muted small">ลดจำนวนห้องที่สร้างแล้วไม่ได้ในรุ่นนี้ (เพิ่มได้)</p>
+    <div class="actions"><button type="submit">สร้างห้องและไปต่อ</button></div></form></div>`;
+  onSubmit($('#f'), async (d) => {
+    await api('PUT', '/api/admin/classrooms', { term_id: term.id, rooms: Object.entries(d).map(([grade_code, n]) => ({ grade_code, count: Number(n) })) });
+    await done();
+  });
+}
+
+async function stepImport(el, done) {
+  el.innerHTML = `<div id="imp"></div><div class="actions"><button id="next">ไปต่อ</button></div>`;
+  await importPanels($('#imp'));
+  $('#next').onclick = done;
+}
+
+// แผงนำเข้านักเรียนและครู (ใช้ทั้งในตัวช่วยตั้งค่าและหน้าผู้ดูแล)
+async function importPanels(el) {
+  const { term } = await GET('/api/classrooms');
+  el.innerHTML = `
+    <div class="card"><h2 style="margin-top:0">นักเรียน</h2>
+      <p class="muted small">ไฟล์ CSV (ใน Excel: บันทึกเป็น → CSV UTF-8) หัวตาราง: <b>เลขประจำตัว, คำนำหน้า, ชื่อ, นามสกุล, เพศ, ชั้น, ห้อง, เลขที่</b> หรือใช้คอลัมน์ <b>ชั้น/ห้อง</b> แบบ ม.4/2 ไฟล์จาก DMC ใช้ได้ถ้ามีหัวตารางเหล่านี้</p>
+      <input type="file" id="sf" accept=".csv,text/csv">
+      <div id="so"></div></div>
+    <div class="card"><h2 style="margin-top:0">ครูและบุคลากร</h2>
+      <p class="muted small">หัวตาราง: <b>ชื่อ-สกุล, อีเมล, ครูประจำชั้น</b> (เช่น ม.4/2 เว้นว่างได้) ระบบจะสร้างลิงก์เชิญให้ส่งต่อครูแต่ละคน</p>
+      <input type="file" id="tf" accept=".csv,text/csv">
+      <div id="to"></div></div>`;
+  $('#sf').onchange = async (ev) => {
+    const out = $('#so');
+    const file = ev.target.files[0];
+    if (!file || !term) return;
+    const rows = studentRows(await file.text());
+    out.innerHTML = '<p class="muted">กำลังตรวจ…</p>';
+    try {
+      const check = await api('POST', '/api/admin/import/students', { term_id: term.id, rows, dry_run: true });
+      if (!check.ok) {
+        out.innerHTML = `<p class="err">พบปัญหา ${check.errors.length} แถว แก้ในไฟล์แล้วเลือกใหม่</p><pre class="box">${check.errors.map((e) => `แถว ${e.line}: ${esc(e.error)}`).join('\n')}</pre>`;
+        return;
+      }
+      out.innerHTML = `<p>ข้อมูลถูกต้อง ${check.valid} คน</p><button id="sgo">นำเข้า ${check.valid} คน</button>`;
+      $('#sgo').onclick = async () => {
+        const r = await api('POST', '/api/admin/import/students', { term_id: term.id, rows });
+        out.innerHTML = `<p class="ok">นำเข้าแล้ว ${r.imported} คน</p>`;
+      };
+    } catch (e) {
+      out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+    }
+  };
+  $('#tf').onchange = async (ev) => {
+    const out = $('#to');
+    const file = ev.target.files[0];
+    if (!file) return;
+    const rows = mapRows(parseCSV(await file.text()), STAFF_COLS).map((r) => ({ ...r, homeroom: r.homeroom ? normGrade(r.homeroom.split('/')[0]) + '/' + (r.homeroom.split('/')[1] || '').trim() : '' }));
+    try {
+      const r = await api('POST', '/api/admin/import/staff', { rows });
+      const links = r.results.filter((x) => x.invite_url);
+      out.innerHTML = `<p class="ok">เพิ่มแล้ว ${r.results.filter((x) => x.id).length} คน</p>
+        ${r.results.filter((x) => x.error || x.warning).map((x) => `<p class="err small">${esc(x.email)}: ${esc(x.error || x.warning)}</p>`).join('')}
+        ${links.length ? `<p class="small">ลิงก์เชิญ (หมดอายุใน 14 วัน) คัดลอกส่งให้ครูทาง LINE/อีเมล:</p><pre class="box">${links.map((x) => `${esc(x.email)}\t${esc(x.invite_url)}`).join('\n')}</pre>` : ''}`;
+    } catch (e) {
+      out.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+    }
+  };
+}
+
+// ---------- ผู้ดูแล ----------
+const ADMIN_TABS = [['school', 'โรงเรียน'], ['users', 'ผู้ใช้'], ['import', 'นำเข้า'], ['codes', 'สถานะเช็กชื่อ'], ['health', 'สุขภาพระบบ']];
+
+pages.admin = async (params) => {
+  const tab = params.get('t') || 'health';
+  app.innerHTML = `<h1>ผู้ดูแลระบบ</h1>
+    <div class="tabs">${ADMIN_TABS.map(([k, t]) => `<a href="#/admin?t=${k}" class="${k === tab ? 'on' : ''}">${t}</a>`).join('')}<a href="#/setup">ตัวช่วยตั้งค่า</a></div>
+    <div id="tab"></div>`;
+  const el = $('#tab');
+  if (tab === 'school') return adminSchool(el);
+  if (tab === 'users') return adminUsers(el);
+  if (tab === 'import') return importPanels(el);
+  if (tab === 'codes') return adminCodes(el);
+  return adminHealth(el);
+};
+
+async function adminSchool(el) {
+  const s = await GET('/api/settings');
+  const g = s.auth_google || {};
+  el.innerHTML = `<div class="card"><form id="f">
+    <h2 style="margin-top:0">ข้อมูลโรงเรียน</h2>
+    <label>ชื่อโรงเรียน</label><input name="name" required value="${esc(s.school?.name)}">
+    <div class="row"><div><label>รหัสโรงเรียน</label><input name="code" value="${esc(s.school?.code)}"></div><div><label>จังหวัด</label><input name="province" value="${esc(s.school?.province)}"></div></div>
+    <h2>เข้าระบบด้วย Google</h2>
+    <p class="muted small">Redirect URI ที่ต้องใส่ใน Google Cloud: <code>${esc(location.origin)}/api/auth/google/callback</code></p>
+    <label>Client ID</label><input name="client_id" value="${esc(g.client_id)}">
+    <label>Client Secret ${g.has_secret ? '<span class="pill good">บันทึกไว้แล้ว</span>' : ''}</label><input name="client_secret" type="password" placeholder="${g.has_secret ? 'เว้นว่าง = ใช้ค่าเดิม' : ''}" autocomplete="off">
+    <label>จำกัดโดเมนอีเมล (เช่น anc.ac.th)</label><input name="hd" value="${esc(g.hd)}">
+    <h2>อัปเดตระบบ</h2>
+    <label>GitHub repo ของโรงเรียน (owner/repo)</label><input name="github_repo" value="${esc(s.github_repo || '')}" placeholder="school-name/actions-true26">
+    <div class="actions"><button type="submit">บันทึก</button></div></form></div>`;
+  onSubmit($('#f'), async (d, out) => {
+    await api('PUT', '/api/admin/settings', {
+      school: { name: d.name, code: d.code, province: d.province },
+      auth_google: { client_id: d.client_id, client_secret: d.client_secret || undefined, hd: d.hd },
+      github_repo: d.github_repo.trim(),
+    });
+    out.className = 'out ok';
+    out.textContent = 'บันทึกแล้ว';
+    await loadSettings();
+  });
+}
+
+async function adminUsers(el) {
+  const users = await GET('/api/admin/users');
+  el.innerHTML = `<div class="card" style="overflow:auto"><table>
+    <thead><tr><th>ชื่อ</th><th>อีเมล</th><th>บทบาท</th><th>สถานะ</th><th></th></tr></thead>
+    <tbody>${users.map((u) => `<tr data-id="${u.id}"><td>${esc(u.display_name)}</td><td class="small">${esc(u.email)}</td>
+      <td class="small">${esc(u.roles.join(', '))}</td>
+      <td><span class="pill ${u.status === 'active' ? 'good' : u.status === 'disabled' ? 'bad' : ''}">${{ active: 'ใช้งาน', invited: 'รอตอบรับ', disabled: 'ปิด' }[u.status]}</span></td>
+      <td>${u.status !== 'active' ? '<button class="link" data-act="invite">ลิงก์เชิญ</button> ' : ''}${u.id !== state.me.user.id ? `<button class="link" data-act="${u.status === 'disabled' ? 'enable' : 'disable'}">${u.status === 'disabled' ? 'เปิด' : 'ปิด'}</button>` : ''}</td></tr>`).join('')}</tbody>
+    </table><div id="uo"></div></div>
+    <p class="muted small">เพิ่มครูหลายคนพร้อมกันได้ที่แท็บ "นำเข้า"</p>`;
+  el.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-act]');
+    if (!b) return;
+    const id = b.closest('tr').dataset.id;
+    try {
+      if (b.dataset.act === 'invite') {
+        const r = await api('POST', `/api/admin/users/${id}/invite`);
+        $('#uo').innerHTML = `<p class="small">ลิงก์เชิญ (14 วัน):</p><pre class="box">${esc(r.invite_url)}</pre>`;
+      } else {
+        await api('PUT', `/api/admin/users/${id}/status`, { status: b.dataset.act === 'enable' ? 'active' : 'disabled' });
+        adminUsers(el);
+      }
+    } catch (e) { toast(e.message); }
+  });
+}
+
+async function adminCodes(el) {
+  const codes = await GET('/api/admin/attendance-codes');
+  el.innerHTML = `<div class="card"><form id="f">
+    <p class="muted">เลือกสถานะที่ใช้ในโรงเรียน (ประถมมักไม่ใช้ "กักแถว")</p>
+    ${codes.map((k) => `<div class="row" style="align-items:center"><label style="font-weight:400;flex:0 0 auto"><input type="checkbox" name="en_${k.code}" ${k.enabled ? 'checked' : ''} style="width:auto"> ${k.code}</label>
+      <input name="lb_${k.code}" value="${esc(k.label)}"></div>`).join('')}
+    <div class="actions"><button type="submit">บันทึก</button></div></form></div>`;
+  onSubmit($('#f'), async (d, out) => {
+    await api('PUT', '/api/admin/attendance-codes', { codes: codes.map((k) => ({ code: k.code, enabled: !!d[`en_${k.code}`], label: d[`lb_${k.code}`] })) });
+    out.className = 'out ok';
+    out.textContent = 'บันทึกแล้ว';
+  });
+}
+
+async function adminHealth(el) {
+  const h = await GET('/api/admin/health');
+  el.innerHTML = `
+    ${h.update_available ? `<div class="card" style="border-color:var(--brand)"><b>มีรุ่นใหม่ ${esc(h.latest.version)}</b> (ตอนนี้ ${esc(h.version)})
+      <p class="small">${esc(h.latest.notes || '')}</p>
+      ${h.update_url ? `<a class="btn" href="${esc(h.update_url)}" target="_blank" rel="noopener">อัปเดต</a> <span class="muted small">เปิดหน้า GitHub แล้วกด Run workflow → Run workflow</span>` : '<p class="muted small">ใส่ชื่อ GitHub repo ในแท็บ "โรงเรียน" ก่อน จึงจะมีปุ่มอัปเดต</p>'}</div>` : ''}
+    <div class="card"><table>
+      <tr><th>รุ่นระบบ</th><td>${esc(h.version)} ${h.update_available ? '' : '<span class="pill good">ล่าสุด</span>'}</td></tr>
+      <tr><th>โครงฐานข้อมูล</th><td>${esc(h.schema || '-')}</td></tr>
+      <tr><th>ภาคเรียนปัจจุบัน</th><td>${h.term ? `${h.term.term_no}/${h.term.year_be}` : '<span class="err">ยังไม่ตั้ง</span>'}</td></tr>
+      <tr><th>นักเรียน / บุคลากร</th><td>${h.counts.students} / ${h.counts.staff}</td></tr>
+      <tr><th>บันทึกเช็กชื่อ</th><td>${h.counts.marks}</td></tr>
+      <tr><th>ข้อผิดพลาด 7 วัน</th><td>${h.counts.errors_7d ? `<span class="err">${h.counts.errors_7d}</span>` : '0'}</td></tr>
+      <tr><th>ค่าลับ</th><td>${h.secrets_ok ? '<span class="pill good">ครบ</span>' : '<span class="pill bad">ไม่ครบ</span>'}</td></tr>
+    </table></div>
+    ${h.errors.length ? `<div class="card"><h2 style="margin-top:0">ข้อผิดพลาดล่าสุด</h2><pre class="box">${h.errors.map((e) => `${esc(thaiTime(e.at))} ${esc(e.route)} ${esc(e.message)}`).join('\n')}</pre></div>` : ''}
+    <div class="card"><h2 style="margin-top:0">ส่งรายงานปัญหาถึงทีมพัฒนา</h2>
+      <p class="muted small">ส่งเฉพาะรุ่นระบบและข้อความผิดพลาดที่ตัดชื่อ อีเมล ตัวเลขยาวออกแล้ว ไม่มีข้อมูลนักเรียน</p>
+      <form id="f"><textarea name="note" rows="3" placeholder="เล่าปัญหาสั้น ๆ (อย่าใส่ชื่อนักเรียน)"></textarea>
+      <div class="actions"><button type="submit">ส่งรายงาน</button></div></form></div>`;
+  $('#f') && onSubmit($('#f'), async (d, out) => {
+    await api('POST', '/api/admin/report', d);
+    out.className = 'out ok';
+    out.textContent = 'ส่งแล้ว ขอบคุณครับ';
+  });
+}
+
+// ---------- เริ่มต้นและเปลี่ยนหน้า ----------
+async function loadSettings() {
+  state.settings = await GET('/api/settings').catch(() => null);
+  const name = state.settings?.school?.name;
+  $('#school-name').textContent = name || 'Actions';
+  document.title = name ? `${name} · Actions` : 'Actions';
+}
+
+async function boot() {
+  state.status = await GET('/api/setup/status');
+  await loadSettings();
+  state.me = await GET('/api/me').catch(() => null);
+  const nav = $('#nav');
+  nav.hidden = !state.me;
+  if (state.me) nav.querySelectorAll('[data-role=admin]').forEach((a) => (a.hidden = !state.me.user.roles.includes('admin')));
+  updateNet();
+  flushQueue();
+  return route();
+}
+
+async function route() {
+  const [path, qs] = (location.hash.slice(2) || '').split('?');
+  const params = new URLSearchParams(qs || '');
+  const [page, arg] = path.split('/');
+  try {
+    if (!state.status.claimed) return pages.claim();
+    if (page === 'invite' && arg) return pages.invite(params, arg);
+    if (!state.me) return pages.login(params);
+    const isAdmin = state.me.user.roles.includes('admin');
+    if (isAdmin && !state.status.done && page !== 'setup' && page !== 'admin') return (location.hash = '#/setup');
+    if ((page === 'setup' || page === 'admin') && !isAdmin) return (location.hash = '#/home');
+    const fn = pages[page] || pages.home;
+    await fn(params, arg);
+  } catch (e) {
+    if (e.status === 401) { state.me = null; return pages.login(params); }
+    app.innerHTML = `<div class="card"><p class="err">${esc(e.message)}</p><button onclick="location.reload()">ลองใหม่</button></div>`;
+  }
+}
+
+addEventListener('hashchange', async () => {
+  if (location.hash.startsWith('#/setup') || location.hash.startsWith('#/home')) state.status = await GET('/api/setup/status');
+  route();
+});
+$('#logout').onclick = async () => {
+  if (loadQ().length && !confirm('ยังมีการเช็กชื่อที่ยังไม่ได้ส่ง ออกจากระบบตอนนี้ข้อมูลจะยังอยู่ในเครื่องนี้ ต้องการออกหรือไม่')) return;
+  await api('POST', '/api/auth/logout').catch(() => {});
+  location.hash = '#/login';
+  boot();
+};
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+boot().catch((e) => (app.innerHTML = `<div class="card"><p class="err">${esc(e.message)}</p><button onclick="location.reload()">ลองใหม่</button></div>`));

@@ -1,0 +1,33 @@
+{
+  "name": "actions-true26",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ActionsTrue26 ระบบโรงเรียน (เช็กชื่อ ความดี ตารางสอน) บน Cloudflare Workers + D1",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "test": "node --no-warnings tests/smoke-school.mjs ."
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "cloudflare": {
+    "label": "ActionsTrue26",
+    "products": [
+      "Workers",
+      "D1"
+    ],
+    "bindings": {
+      "SETUP_CODE": {
+        "description": "รหัสติดตั้งที่ได้จาก actions.info (ใช้ยืนยันตัวผู้ดูแลตอนเปิดระบบครั้งแรก)"
+      },
+      "APP_SECRET": {
+        "description": "ตัวอักษรสุ่มอย่างน้อย 32 ตัว ใช้เข้ารหัสค่าลับในระบบ ห้ามเปลี่ยนหลังใช้งานจริง"
+      },
+      "DB": {
+        "description": "ฐานข้อมูลของโรงเรียน (สร้างให้อัตโนมัติ)"
+      }
+    }
+  }
+}

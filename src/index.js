@@ -1,0 +1,85 @@
+// ActionsTrue26 — Worker หลัก: รับเฉพาะ /api/* ที่เหลือเป็นไฟล์หน้าเว็บใน public/
+import { HttpError, json, scrub } from './util.js';
+import { run, getMeta } from './db.js';
+import * as auth from './auth.js';
+import * as admin from './admin.js';
+import * as att from './attendance.js';
+
+const routes = [
+  // สาธารณะ
+  ['GET', '/api/setup/status', (c) => admin.setupStatus(c.env)],
+  ['POST', '/api/setup/claim', (c) => admin.setupClaim(c.env, c.req)],
+  ['POST', '/api/auth/login', (c) => auth.loginPassword(c.env, c.req)],
+  ['POST', '/api/auth/logout', (c) => auth.logout(c.env, c.req)],
+  ['POST', '/api/auth/accept-invite', (c) => auth.acceptInvite(c.env, c.req)],
+  ['GET', '/api/auth/google/start', (c) => auth.googleStart(c.env, c.req)],
+  ['GET', '/api/auth/google/callback', (c) => auth.googleCallback(c.env, c.req)],
+  ['GET', '/api/settings', (c) => admin.getSettings(c.env, c.user).then((s) => json(s))],
+  // ผู้ใช้ที่เข้าระบบแล้ว
+  ['GET', '/api/me', (c) => att.me(c.env, c.user)],
+  ['GET', '/api/classrooms', (c) => att.classrooms(c.env, c.user)],
+  ['GET', '/api/attendance/sheet', (c) => att.sheet(c.env, c.url, c.user)],
+  ['POST', '/api/attendance/ops', (c) => att.submitOps(c.env, c.req, c.user)],
+  ['GET', '/api/reports/daily', (c) => att.dailyReport(c.env, c.url, c.user)],
+  // ผู้ดูแล
+  ['POST', '/api/setup/step', (c) => admin.setupStep(c.env, c.req, c.user)],
+  ['PUT', '/api/admin/settings', (c) => admin.putSettings(c.env, c.req, c.user)],
+  ['GET', '/api/admin/grades', (c) => admin.listGrades(c.env)],
+  ['PUT', '/api/admin/grades', (c) => admin.putGrades(c.env, c.req, c.user)],
+  ['GET', '/api/admin/terms', (c) => admin.listTerms(c.env)],
+  ['PUT', '/api/admin/terms', (c) => admin.putTerm(c.env, c.req, c.user)],
+  ['PUT', '/api/admin/classrooms', (c) => admin.putClassrooms(c.env, c.req, c.user)],
+  ['POST', '/api/admin/import/students', (c) => admin.importStudents(c.env, c.req, c.user)],
+  ['POST', '/api/admin/import/staff', (c) => admin.importStaff(c.env, c.req, c.user)],
+  ['GET', '/api/admin/users', (c) => admin.listUsers(c.env, c.user)],
+  ['POST', /^\/api\/admin\/users\/(\d+)\/invite$/, (c, m) => admin.reinvite(c.env, c.req, c.user, Number(m[1]))],
+  ['PUT', /^\/api\/admin\/users\/(\d+)\/status$/, (c, m) => admin.setUserStatus(c.env, c.req, c.user, Number(m[1]))],
+  ['GET', '/api/admin/attendance-codes', (c) => admin.listAttendanceCodes(c.env, c.user)],
+  ['PUT', '/api/admin/attendance-codes', (c) => admin.putAttendanceCodes(c.env, c.req, c.user)],
+  ['GET', '/api/admin/health', (c) => admin.health(c.env, c.user)],
+  ['POST', '/api/admin/report', (c) => admin.sendReport(c.env, c.req, c.user)],
+];
+
+// การเปลี่ยนแปลงข้อมูลทุกครั้งต้องมี header นี้ (กัน CSRF: ฟอร์มจากเว็บอื่นส่ง header นี้ไม่ได้)
+const CSRF_HEADER = 'x-at26';
+
+async function handle(req, env) {
+  const url = new URL(req.url);
+  if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+
+  if (!['GET', 'HEAD'].includes(req.method) && req.headers.get(CSRF_HEADER) !== '1') {
+    throw new HttpError(403, 'คำขอไม่ถูกต้อง');
+  }
+
+  // ถ้าโครงฐานข้อมูลยังไม่ถูกสร้าง (migration ยังไม่รัน) แจ้งชัด ๆ แทนการพัง
+  try {
+    await getMeta(env.DB, 'setup_step');
+  } catch {
+    throw new HttpError(503, 'ฐานข้อมูลยังไม่พร้อม: ระบบกำลังติดตั้งหรืออัปเดต ลองใหม่ใน 1-2 นาที');
+  }
+
+  for (const [method, path, fn] of routes) {
+    if (method !== req.method) continue;
+    const m = typeof path === 'string' ? (path === url.pathname ? [] : null) : url.pathname.match(path);
+    if (!m) continue;
+    const user = await auth.currentUser(env, req);
+    return fn({ env, req, url, user }, m);
+  }
+  throw new HttpError(404, 'ไม่พบ API นี้');
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    try {
+      return await handle(req, env);
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message, ...(e.extra || {}) }, e.status);
+      const route = new URL(req.url).pathname;
+      console.error(route, e);
+      ctx.waitUntil(
+        run(env.DB, 'INSERT INTO error_log (route, message) VALUES (?, ?)', route, scrub(e && e.message)).catch(() => {}),
+      );
+      return json({ error: 'ระบบขัดข้อง ลองใหม่อีกครั้ง หากยังเป็นอยู่ให้แจ้งผู้ดูแล' }, 500);
+    }
+  },
+};
