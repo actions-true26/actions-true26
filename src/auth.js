@@ -71,20 +71,29 @@ async function tooManyAttempts(db, key) {
   return r.n >= MAX_FAILS;
 }
 
+// เข้าระบบด้วย "อีเมล / รหัสครู / เลขประจำตัวนักเรียน / เบอร์โทรผู้ปกครอง" + รหัสผ่าน
+async function findPasswordLogin(db, id) {
+  const sel = `SELECT u.id, u.status, a.secret FROM auth_identities a JOIN users u ON u.id = a.user_id WHERE a.provider = 'password'`;
+  if (id.includes('@')) return one(db, `${sel} AND a.subject = ? COLLATE NOCASE`, id);
+  const staff = await one(db, 'SELECT user_id FROM staff_profiles WHERE staff_code = ? COLLATE NOCASE', id);
+  if (staff) return one(db, `${sel} AND a.user_id = ? ORDER BY a.id LIMIT 1`, staff.user_id);
+  const stu = await one(db, `${sel} AND a.subject = ?`, 'stu:' + id);
+  if (stu) return stu;
+  const phone = id.replace(/\D/g, '');
+  return phone.length >= 9 ? one(db, `${sel} AND a.subject = ?`, 'phone:' + phone) : null;
+}
+
 export async function loginPassword(env, request) {
-  const { email, password } = await readJson(request);
-  need(email && password, 'กรอกอีเมลและรหัสผ่าน');
+  const body = await readJson(request);
+  const id = String(body.login || body.email || '').trim();
+  const { password } = body;
+  need(id && password, 'กรอกรหัสประจำตัวหรืออีเมล และรหัสผ่าน');
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  const keyEmail = 'e:' + String(email).toLowerCase();
+  const keyEmail = 'e:' + id.toLowerCase();
   if ((await tooManyAttempts(env.DB, keyEmail)) || (await tooManyAttempts(env.DB, 'i:' + ip))) {
     throw new HttpError(429, 'ลองผิดหลายครั้งเกินไป รอ 15 นาทีแล้วลองใหม่');
   }
-  const row = await one(
-    env.DB,
-    `SELECT u.id, u.status, a.secret FROM auth_identities a JOIN users u ON u.id = a.user_id
-      WHERE a.provider = 'password' AND a.subject = ? COLLATE NOCASE`,
-    String(email).trim(),
-  );
+  const row = await findPasswordLogin(env.DB, id);
   const ok = row && row.status === 'active' && (await verifyPassword(password, row.secret));
   if (!ok) {
     await env.DB.batch([
@@ -92,7 +101,7 @@ export async function loginPassword(env, request) {
       env.DB.prepare('INSERT INTO login_attempts (key) VALUES (?)').bind('i:' + ip),
       env.DB.prepare("DELETE FROM login_attempts WHERE at < datetime('now', '-1 day')"),
     ]);
-    throw new HttpError(401, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง');
+    throw new HttpError(401, 'รหัสประจำตัว/อีเมล หรือรหัสผ่านไม่ถูกต้อง');
   }
   const cookie = await createSession(env, request, row.id);
   await audit(env.DB, row.id, 'auth.login', 'users', row.id, undefined, { via: 'password' });
@@ -129,23 +138,75 @@ export async function createInvite(db, userId, origin) {
   return `${origin}/#/invite/${token}`;
 }
 
-export async function acceptInvite(env, request) {
-  const { token, password } = await readJson(request);
-  need(token, 'ลิงก์เชิญไม่ถูกต้อง');
+// ให้หน้าเชิญรู้ว่าเป็นครู (อีเมล) หรือผู้ปกครอง (ต้องกรอกเบอร์โทร)
+export async function inviteInfo(env, url) {
+  const token = url.searchParams.get('token') || '';
   const inv = await one(
     env.DB,
-    `SELECT i.token_hash, u.id, u.email FROM invites i JOIN users u ON u.id = i.user_id
+    `SELECT u.kind, u.display_name FROM invites i JOIN users u ON u.id = i.user_id
       WHERE i.token_hash = ? AND i.used_at IS NULL AND i.expires_at > datetime('now')`,
     await sha256(token),
   );
-  need(inv, 'ลิงก์เชิญหมดอายุหรือใช้ไปแล้ว ขอลิงก์ใหม่จากผู้ดูแล', 410);
-  await setPassword(env.DB, inv.id, inv.email, password);
+  need(inv, 'ลิงก์เชิญหมดอายุหรือใช้ไปแล้ว ขอลิงก์ใหม่จากครูหรือผู้ดูแล', 410);
+  return json({ kind: inv.kind, display_name: inv.display_name });
+}
+
+export async function acceptInvite(env, request) {
+  const { token, password, phone } = await readJson(request);
+  need(token, 'ลิงก์เชิญไม่ถูกต้อง');
+  const inv = await one(
+    env.DB,
+    `SELECT i.token_hash, u.id, u.email, u.kind FROM invites i JOIN users u ON u.id = i.user_id
+      WHERE i.token_hash = ? AND i.used_at IS NULL AND i.expires_at > datetime('now')`,
+    await sha256(token),
+  );
+  need(inv, 'ลิงก์เชิญหมดอายุหรือใช้ไปแล้ว ขอลิงก์ใหม่จากครูหรือผู้ดูแล', 410);
+  if (inv.email) await setPassword(env.DB, inv.id, inv.email, password);
+  else {
+    // ผู้ปกครอง: ใช้เบอร์โทรเป็นชื่อเข้าระบบ
+    const digits = String(phone || '').replace(/\D/g, '');
+    need(/^0\d{8,9}$/.test(digits), 'กรอกเบอร์โทรศัพท์มือถือ 10 หลัก');
+    checkPasswordStrength(password);
+    const taken = await one(env.DB, "SELECT user_id FROM auth_identities WHERE provider = 'password' AND subject = ?", 'phone:' + digits);
+    if (taken && taken.user_id !== inv.id) {
+      // ผู้ปกครองคนเดิมมีลูกหลายคน: ผูกลูกคนนี้เข้ากับบัญชีเดิม แต่ต้องใส่รหัสผ่านเดิมให้ถูก
+      const old = await one(env.DB, "SELECT secret FROM auth_identities WHERE provider = 'password' AND subject = ?", 'phone:' + digits);
+      need(await verifyPassword(password, old.secret), 'เบอร์นี้มีบัญชีแล้ว ใส่รหัสผ่านเดิมของบัญชีนั้นเพื่อเพิ่มบุตรหลานอีกคน', 409);
+      await env.DB.batch([
+        env.DB.prepare('UPDATE guardians SET user_id = ? WHERE user_id = ?').bind(taken.user_id, inv.id),
+        env.DB.prepare("UPDATE invites SET used_at = datetime('now') WHERE token_hash = ?").bind(inv.token_hash),
+        env.DB.prepare("UPDATE users SET status = 'disabled' WHERE id = ?").bind(inv.id),
+      ]);
+      const cookie = await createSession(env, request, taken.user_id);
+      return json({ ok: true, merged: true }, 200, { 'set-cookie': cookie });
+    }
+    await run(
+      env.DB,
+      `INSERT INTO auth_identities (user_id, provider, subject, secret) VALUES (?, 'password', ?, ?)
+       ON CONFLICT(provider, subject) DO UPDATE SET secret = excluded.secret`,
+      inv.id, 'phone:' + digits, await hashPassword(password),
+    );
+  }
   await env.DB.batch([
     env.DB.prepare("UPDATE invites SET used_at = datetime('now') WHERE token_hash = ?").bind(inv.token_hash),
     env.DB.prepare("UPDATE users SET status = 'active' WHERE id = ?").bind(inv.id),
   ]);
   const cookie = await createSession(env, request, inv.id);
   return json({ ok: true }, 200, { 'set-cookie': cookie });
+}
+
+// ผู้ใช้เปลี่ยนรหัสผ่านของตัวเอง (นักเรียนควรเปลี่ยนจากรหัสเริ่มต้น)
+export async function changePassword(env, request, user) {
+  requireUser(user);
+  const { current, password } = await readJson(request);
+  const id = await one(env.DB, "SELECT id, secret FROM auth_identities WHERE user_id = ? AND provider = 'password' ORDER BY id LIMIT 1", user.id);
+  need(id, 'บัญชีนี้เข้าระบบด้วย Google ไม่มีรหัสผ่าน');
+  need(await verifyPassword(current || '', id.secret), 'รหัสผ่านเดิมไม่ถูกต้อง', 403);
+  if (user.kind === 'student') need(typeof password === 'string' && password.length >= 8, 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัว');
+  else checkPasswordStrength(password);
+  await run(env.DB, "UPDATE auth_identities SET secret = ? WHERE user_id = ? AND provider = 'password'", await hashPassword(password), user.id);
+  await audit(env.DB, user.id, 'auth.password', 'users', user.id);
+  return json({ ok: true });
 }
 
 // ---------- Google ----------

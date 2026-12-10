@@ -1,13 +1,13 @@
 {
   "name": "actions-true26",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "ActionsTrue26 ระบบโรงเรียน (เช็กชื่อ ความดี ตารางสอน) บน Cloudflare Workers + D1",
   "type": "module",
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
     "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
-    "test": "node --no-warnings tests/smoke-school.mjs ."
+    "test": "node --no-warnings tests/smoke-school.mjs . && node --no-warnings tests/smoke-unified.mjs ."
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

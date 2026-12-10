@@ -299,6 +299,18 @@ export async function importStaff(env, request, user) {
       const res = await run(env.DB, "INSERT INTO users (kind, display_name, email, status) VALUES ('staff', ?, ?, 'invited')", String(r.display_name).trim(), email);
       u = { id: res.meta.last_row_id, status: 'invited' };
     }
+    const code = String(r.staff_code || '').trim();
+    if (code || r.position || r.subject_group || r.phone) {
+      const clash = code ? await one(env.DB, 'SELECT user_id FROM staff_profiles WHERE staff_code = ? COLLATE NOCASE AND user_id <> ?', code, u.id) : null;
+      if (clash) results.push({ email, warning: `รหัสครู ${code} ซ้ำกับคนอื่น ไม่ได้บันทึกรหัส` });
+      await run(
+        env.DB,
+        `INSERT INTO staff_profiles (user_id, staff_code, position, subject_group, phone) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET staff_code = COALESCE(excluded.staff_code, staff_code), position = COALESCE(excluded.position, position),
+           subject_group = COALESCE(excluded.subject_group, subject_group), phone = COALESCE(excluded.phone, phone)`,
+        u.id, code && !clash ? code : null, r.position || null, r.subject_group || null, r.phone || null,
+      );
+    }
     const roles = (r.roles && r.roles.length ? r.roles : ['teacher']).filter((k) => validRoles.has(k) && k !== 'admin');
     const stmts = roles.map((k) => env.DB.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_key) VALUES (?, ?)').bind(u.id, k));
     const room = r.homeroom ? rooms[String(r.homeroom).replace(/\s/g, '')] : null;

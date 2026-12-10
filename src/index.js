@@ -4,6 +4,7 @@ import { run, getMeta } from './db.js';
 import * as auth from './auth.js';
 import * as admin from './admin.js';
 import * as att from './attendance.js';
+import * as sc from './school.js';
 
 const routes = [
   // สาธารณะ
@@ -11,6 +12,7 @@ const routes = [
   ['POST', '/api/setup/claim', (c) => admin.setupClaim(c.env, c.req)],
   ['POST', '/api/auth/login', (c) => auth.loginPassword(c.env, c.req)],
   ['POST', '/api/auth/logout', (c) => auth.logout(c.env, c.req)],
+  ['GET', '/api/auth/invite-info', (c) => auth.inviteInfo(c.env, c.url)],
   ['POST', '/api/auth/accept-invite', (c) => auth.acceptInvite(c.env, c.req)],
   ['GET', '/api/auth/google/start', (c) => auth.googleStart(c.env, c.req)],
   ['GET', '/api/auth/google/callback', (c) => auth.googleCallback(c.env, c.req)],
@@ -21,6 +23,26 @@ const routes = [
   ['GET', '/api/attendance/sheet', (c) => att.sheet(c.env, c.url, c.user)],
   ['POST', '/api/attendance/ops', (c) => att.submitOps(c.env, c.req, c.user)],
   ['GET', '/api/reports/daily', (c) => att.dailyReport(c.env, c.url, c.user)],
+  ['POST', '/api/auth/password', (c) => auth.changePassword(c.env, c.req, c.user)],
+  // ระบบรวม (v0.2)
+  ['GET', '/api/home', (c) => sc.home(c.env, c.user)],
+  ['GET', /^\/api\/students\/(\d+)\/summary$/, (c, m) => sc.studentSummary(c.env, c.user, Number(m[1]))],
+  ['POST', /^\/api\/students\/(\d+)\/guardian-invite$/, (c, m) => sc.guardianInvite(c.env, c.req, c.user, Number(m[1]))],
+  ['GET', '/api/roster', (c) => sc.classroomRoster(c.env, c.url, c.user)],
+  ['POST', '/api/student-logins', (c) => sc.createStudentLogins(c.env, c.req, c.user)],
+  ['GET', '/api/timetable', (c) => sc.timetable(c.env, c.url, c.user)],
+  ['POST', '/api/admin/import/timetable', (c) => sc.importTimetable(c.env, c.req, c.user)],
+  ['GET', '/api/good/items', (c) => sc.goodItems(c.env, c.user)],
+  ['PUT', '/api/admin/good-items', (c) => sc.putGoodItems(c.env, c.req, c.user)],
+  ['POST', '/api/good/give', (c) => sc.giveGood(c.env, c.req, c.user)],
+  ['POST', /^\/api\/good\/(\d+)\/void$/, (c, m) => sc.voidGood(c.env, c.user, Number(m[1]))],
+  ['GET', '/api/good/pending', (c) => sc.pendingGood(c.env, c.user)],
+  ['POST', '/api/good/review', (c) => sc.reviewGood(c.env, c.req, c.user)],
+  ['GET', '/api/gate/lookup', (c) => sc.gateLookup(c.env, c.url, c.user)],
+  ['POST', '/api/gate/mark', (c) => sc.gateMark(c.env, c.req, c.user)],
+  ['POST', /^\/api\/gate\/(\d+)\/undo$/, (c, m) => sc.gateUndo(c.env, c.user, Number(m[1]))],
+  ['GET', '/api/gate/today', (c) => sc.gateToday(c.env, c.url, c.user)],
+  ['GET', '/api/dashboard', (c) => sc.dashboard(c.env, c.url, c.user)],
   // ผู้ดูแล
   ['POST', '/api/setup/step', (c) => admin.setupStep(c.env, c.req, c.user)],
   ['PUT', '/api/admin/settings', (c) => admin.putSettings(c.env, c.req, c.user)],

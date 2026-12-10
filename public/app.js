@@ -1,4 +1,5 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
+import { install } from './school.js?v=0.2.0';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -100,7 +101,15 @@ const STAFF_COLS = {
   display_name: ['ชื่อ-สกุล', 'ชื่อ', 'display_name', 'name'],
   email: ['อีเมล', 'email'],
   homeroom: ['ครูประจำชั้น', 'ห้องประจำชั้น', 'homeroom'],
+  staff_code: ['รหัสครู', 'รหัส', 'staff_code'],
+  position: ['ตำแหน่ง', 'position'],
+  subject_group: ['กลุ่มสาระ', 'ฝ่าย', 'subject_group'],
+  phone: ['โทร', 'เบอร์โทร', 'phone'],
+  roles: ['บทบาท', 'roles'],
 };
+// ชื่อบทบาทภาษาไทยในไฟล์ → รหัสบทบาท
+const ROLE_WORDS = [[/ผู้บริหาร|ผอ|รอง/, 'director'], [/ทะเบียน/, 'registrar'], [/ตารางสอน/, 'timetable'], [/กิจการ|ปกครอง|วินัย/, 'discipline'], [/ประตู|สาย|กักแถว/, 'gate'], [/อนุมัติ/, 'goodness_approver']];
+const parseRoles = (t) => ['teacher', ...ROLE_WORDS.filter(([re]) => re.test(String(t || ''))).map(([, k]) => k)];
 
 function mapRows(rows, cols) {
   const head = rows[0].map((h) => h.trim().toLowerCase());
@@ -205,14 +214,15 @@ pages.login = async (params) => {
   const err = params.get('err');
   const g = state.settings?.login?.google;
   app.innerHTML = `
-    <h1>เข้าระบบ</h1>
-    <div class="card">
+    <div class="clock" style="margin-top:24px"><img src="/icon.svg" width="72" height="72" alt=""><h1 style="margin:10px 0 0">${esc(state.settings?.school?.name || 'Actions')}</h1><p class="muted">เข้าระบบ ครู · นักเรียน · ผู้ปกครอง</p></div>
+    <div class="card" style="max-width:440px;margin:0 auto">
       ${err ? `<p class="err">${esc(LOGIN_ERR[err] || 'เข้าระบบไม่สำเร็จ')}</p>` : ''}
-      ${g ? `<p><a class="btn" href="/api/auth/google/start">เข้าระบบด้วย Google${state.settings.login.google_hd ? ` (@${esc(state.settings.login.google_hd)})` : ''}</a></p><p class="muted small">หรือใช้อีเมลและรหัสผ่าน</p>` : ''}
+      ${g ? `<p><a class="btn" style="width:100%" href="/api/auth/google/start">เข้าระบบด้วย Google${state.settings.login.google_hd ? ` (@${esc(state.settings.login.google_hd)})` : ''}</a></p><p class="muted small" style="text-align:center">หรือ</p>` : ''}
       <form id="f">
-        <label>อีเมล</label><input name="email" type="email" required autocomplete="username">
+        <label>รหัสประจำตัว / อีเมล / เบอร์โทรผู้ปกครอง</label><input name="login" required autocomplete="username" autocapitalize="off">
+        <p class="tiny muted" style="margin:4px 0 0">ครู: รหัสครูหรืออีเมล · นักเรียน: เลขประจำตัว · ผู้ปกครอง: เบอร์มือถือที่ลงทะเบียนไว้</p>
         <label>รหัสผ่าน</label><input name="password" type="password" required autocomplete="current-password">
-        <div class="actions"><button type="submit" class="${g ? 'ghost' : ''}">เข้าระบบ</button></div>
+        <div class="actions"><button type="submit" style="width:100%" class="${g ? 'ghost' : ''}">เข้าระบบ</button></div>
       </form>
     </div>`;
   onSubmit($('#f'), async (d) => {
@@ -223,33 +233,21 @@ pages.login = async (params) => {
 };
 
 pages.invite = async (params, token) => {
+  const info = await GET(`/api/auth/invite-info?token=${encodeURIComponent(token)}`);
+  const guardian = info.kind === 'guardian';
   app.innerHTML = `
-    <h1>ตั้งรหัสผ่าน</h1>
-    <div class="card"><form id="f">
-      <p class="muted">ยินดีต้อนรับ ตั้งรหัสผ่านเพื่อเข้าระบบครั้งต่อไป (หรือใช้ Google ถ้าโรงเรียนเปิดไว้)</p>
-      <label>รหัสผ่านใหม่ (อย่างน้อย 10 ตัว)</label><input name="password" type="password" minlength="10" required autocomplete="new-password">
+    <h1>${guardian ? 'ลงทะเบียนผู้ปกครอง' : 'ตั้งรหัสผ่าน'}</h1>
+    <div class="card" style="max-width:480px"><form id="f">
+      <p class="muted">${guardian ? `${esc(info.display_name)} · ตั้งเบอร์มือถือและรหัสผ่านไว้ใช้เข้าระบบดูข้อมูลบุตรหลาน (มีบุตรหลานหลายคน ใช้เบอร์และรหัสผ่านเดิมได้)` : 'ยินดีต้อนรับ ตั้งรหัสผ่านเพื่อเข้าระบบครั้งต่อไป (หรือใช้ Google ถ้าโรงเรียนเปิดไว้)'}</p>
+      ${guardian ? '<label>เบอร์มือถือ</label><input name="phone" inputmode="tel" required autocomplete="tel" placeholder="08xxxxxxxx">' : ''}
+      <label>รหัสผ่าน (อย่างน้อย 10 ตัว)</label><input name="password" type="password" minlength="10" required autocomplete="new-password">
       <div class="actions"><button type="submit">บันทึกและเข้าระบบ</button></div>
     </form></div>`;
   onSubmit($('#f'), async (d) => {
-    await api('POST', '/api/auth/accept-invite', { token, password: d.password });
+    await api('POST', '/api/auth/accept-invite', { token, password: d.password, phone: d.phone });
     location.hash = '#/home';
     await boot();
   });
-};
-
-pages.home = async () => {
-  const [{ classrooms, slots, term }] = await Promise.all([GET('/api/classrooms')]);
-  const me = state.me;
-  const isAdmin = me.user.roles.includes('admin');
-  const mine = classrooms.filter((c) => c.mine);
-  app.innerHTML = `
-    <h1>สวัสดี ${esc(me.user.display_name)}</h1>
-    ${!term ? `<div class="card"><p class="err">ยังไม่มีภาคเรียนปัจจุบัน</p>${isAdmin ? '<a class="btn" href="#/setup">ไปตั้งค่าภาคเรียน</a>' : '<p class="muted">แจ้งผู้ดูแลระบบ</p>'}</div>` : `
-    <p class="muted">${thaiDate(me.today)} · ภาคเรียน ${term.term_no}/${term.year_be}</p>
-    ${mine.length ? `<h2>ห้องประจำชั้น: เช็กเข้าแถว</h2><div class="grid">${mine.map((c) => `<a class="tile mine" href="#/check?c=${c.id}&s=0"><b>${esc(c.label)}</b><span class="muted">${c.students} คน</span></a>`).join('')}</div>` : ''}
-    <h2>เช็กชื่อรายคาบ</h2>
-    <p><a class="btn ghost" href="#/check">เลือกห้องและคาบ</a> <a class="btn ghost" href="#/report">สรุปวันนี้</a></p>
-    <p class="muted small">มีคาบ ${slots.filter((s) => s.slot > 0).length} คาบ · เข้าแถว ${esc(slots.find((s) => s.slot === 0)?.starts || '-')}</p>`}`;
 };
 
 pages.check = async (params) => {
@@ -273,6 +271,7 @@ pages.check = async (params) => {
   const sh = await GET(`/api/attendance/sheet?classroom_id=${c}&date=${d}&slot=${s}`);
   const pending = loadQ().filter((o) => o.classroom_id === c && o.date === d && o.slot === s);
   const marks = new Map(sh.marks.map((m) => [m.student_id, m.code]));
+  const notes = new Map(sh.marks.filter((m) => m.note).map((m) => [m.student_id, m.note]));
   for (const p of pending) marks.set(p.student_id, p.code); // ที่ยังไม่ส่งถือว่าเป็นค่าล่าสุด
   const draft = new Map();
   const codeAs = Object.fromEntries(sh.codes.map((k) => [k.code, k.counts_as]));
@@ -286,7 +285,7 @@ pages.check = async (params) => {
       ${sh.students.length ? sh.students.map((st) => `
         <div class="stu" data-id="${st.id}">
           <span class="no">${esc(st.number ?? '')}</span>
-          <span class="name">${esc(st.prefix)}${esc(st.first_name)} ${esc(st.last_name)}</span>
+          <span class="name">${esc(st.prefix)}${esc(st.first_name)} ${esc(st.last_name)}${notes.get(st.id) ? `<small>${esc(notes.get(st.id))}</small>` : ''}</span>
           <span class="codes">${sh.codes.map((k) => `<button type="button" data-code="${k.code}" data-as="${k.counts_as}" title="${esc(k.label)}" ${sh.can_mark ? '' : 'disabled'}>${esc(k.short)}</button>`).join('')}</span>
         </div>`).join('') : '<p class="muted">ห้องนี้ยังไม่มีนักเรียน</p>'}
     </div>
@@ -460,7 +459,7 @@ async function importPanels(el) {
       <input type="file" id="sf" accept=".csv,text/csv">
       <div id="so"></div></div>
     <div class="card"><h2 style="margin-top:0">ครูและบุคลากร</h2>
-      <p class="muted small">หัวตาราง: <b>ชื่อ-สกุล, อีเมล, ครูประจำชั้น</b> (เช่น ม.4/2 เว้นว่างได้) ระบบจะสร้างลิงก์เชิญให้ส่งต่อครูแต่ละคน</p>
+      <p class="muted small">หัวตาราง: <b>ชื่อ-สกุล, อีเมล, รหัสครู, ครูประจำชั้น, ตำแหน่ง, กลุ่มสาระ, โทร, บทบาท</b> (เฉพาะ 2 คอลัมน์แรกที่จำเป็น · ครูประจำชั้นเช่น ม.4/2 · บทบาทเช่น "ผู้บริหาร", "ตารางสอน", "ทะเบียน", "กิจการนักเรียน", "เช็คสาย") ระบบจะสร้างลิงก์เชิญให้ส่งต่อครูแต่ละคน ครูเข้าระบบด้วยอีเมลหรือรหัสครูก็ได้</p>
       <input type="file" id="tf" accept=".csv,text/csv">
       <div id="to"></div></div>`;
   $('#sf').onchange = async (ev) => {
@@ -488,7 +487,7 @@ async function importPanels(el) {
     const out = $('#to');
     const file = ev.target.files[0];
     if (!file) return;
-    const rows = mapRows(parseCSV(await file.text()), STAFF_COLS).map((r) => ({ ...r, homeroom: r.homeroom ? normGrade(r.homeroom.split('/')[0]) + '/' + (r.homeroom.split('/')[1] || '').trim() : '' }));
+    const rows = mapRows(parseCSV(await file.text()), STAFF_COLS).map((r) => ({ ...r, roles: parseRoles(r.roles), homeroom: r.homeroom ? normGrade(r.homeroom.split('/')[0]) + '/' + (r.homeroom.split('/')[1] || '').trim() : '' }));
     try {
       const r = await api('POST', '/api/admin/import/staff', { rows });
       const links = r.results.filter((x) => x.invite_url);
@@ -502,7 +501,7 @@ async function importPanels(el) {
 }
 
 // ---------- ผู้ดูแล ----------
-const ADMIN_TABS = [['school', 'โรงเรียน'], ['users', 'ผู้ใช้'], ['import', 'นำเข้า'], ['codes', 'สถานะเช็กชื่อ'], ['health', 'สุขภาพระบบ']];
+const ADMIN_TABS = [['school', 'โรงเรียน', (el) => adminSchool(el)], ['users', 'ผู้ใช้', (el) => adminUsers(el)], ['import', 'นำเข้า', (el) => importPanels(el)], ['codes', 'สถานะเช็กชื่อ', (el) => adminCodes(el)], ['health', 'สุขภาพระบบ', (el) => adminHealth(el)]];
 
 pages.admin = async (params) => {
   const tab = params.get('t') || 'health';
@@ -510,11 +509,7 @@ pages.admin = async (params) => {
     <div class="tabs">${ADMIN_TABS.map(([k, t]) => `<a href="#/admin?t=${k}" class="${k === tab ? 'on' : ''}">${t}</a>`).join('')}<a href="#/setup">ตัวช่วยตั้งค่า</a></div>
     <div id="tab"></div>`;
   const el = $('#tab');
-  if (tab === 'school') return adminSchool(el);
-  if (tab === 'users') return adminUsers(el);
-  if (tab === 'import') return importPanels(el);
-  if (tab === 'codes') return adminCodes(el);
-  return adminHealth(el);
+  return (ADMIN_TABS.find((t) => t[0] === tab) || ADMIN_TABS.find((t) => t[0] === 'health'))[2](el);
 };
 
 async function adminSchool(el) {
@@ -528,7 +523,7 @@ async function adminSchool(el) {
     <p class="muted small">Redirect URI ที่ต้องใส่ใน Google Cloud: <code>${esc(location.origin)}/api/auth/google/callback</code></p>
     <label>Client ID</label><input name="client_id" value="${esc(g.client_id)}">
     <label>Client Secret ${g.has_secret ? '<span class="pill good">บันทึกไว้แล้ว</span>' : ''}</label><input name="client_secret" type="password" placeholder="${g.has_secret ? 'เว้นว่าง = ใช้ค่าเดิม' : ''}" autocomplete="off">
-    <label>จำกัดโดเมนอีเมล (เช่น anc.ac.th)</label><input name="hd" value="${esc(g.hd)}">
+    <label>จำกัดโดเมนอีเมล (เช่น school.ac.th)</label><input name="hd" value="${esc(g.hd)}">
     <h2>อัปเดตระบบ</h2>
     <label>GitHub repo ของโรงเรียน (owner/repo)</label><input name="github_repo" value="${esc(s.github_repo || '')}" placeholder="school-name/actions-true26">
     <div class="actions"><button type="submit">บันทึก</button></div></form></div>`;
@@ -626,10 +621,14 @@ async function boot() {
   const nav = $('#nav');
   nav.hidden = !state.me;
   if (state.me) nav.querySelectorAll('[data-role=admin]').forEach((a) => (a.hidden = !state.me.user.roles.includes('admin')));
+  // หน้าที่นักเรียน/ผู้ปกครองเข้าได้
+  if (state.me && state.me.user.kind !== 'staff') nav.querySelectorAll('[data-role=admin]').forEach((a) => (a.hidden = true));
   updateNet();
   flushQueue();
   return route();
 }
+
+const FAMILY_PAGES = new Set(['', 'home', 'student', 'timetable', 'account']);
 
 async function route() {
   const [path, qs] = (location.hash.slice(2) || '').split('?');
@@ -642,8 +641,11 @@ async function route() {
     const isAdmin = state.me.user.roles.includes('admin');
     if (isAdmin && !state.status.done && page !== 'setup' && page !== 'admin') return (location.hash = '#/setup');
     if ((page === 'setup' || page === 'admin') && !isAdmin) return (location.hash = '#/home');
+    if (state.me.user.kind !== 'staff' && !FAMILY_PAGES.has(page)) return (location.hash = '#/home');
+    $('#back').hidden = !page || page === 'home';
     const fn = pages[page] || pages.home;
     await fn(params, arg);
+    scrollTo(0, 0);
   } catch (e) {
     if (e.status === 401) { state.me = null; return pages.login(params); }
     app.innerHTML = `<div class="card"><p class="err">${esc(e.message)}</p><button onclick="location.reload()">ลองใหม่</button></div>`;
@@ -654,12 +656,14 @@ addEventListener('hashchange', async () => {
   if (location.hash.startsWith('#/setup') || location.hash.startsWith('#/home')) state.status = await GET('/api/setup/status');
   route();
 });
-$('#logout').onclick = async () => {
+async function logout() {
   if (loadQ().length && !confirm('ยังมีการเช็กชื่อที่ยังไม่ได้ส่ง ออกจากระบบตอนนี้ข้อมูลจะยังอยู่ในเครื่องนี้ ต้องการออกหรือไม่')) return;
   await api('POST', '/api/auth/logout').catch(() => {});
   location.hash = '#/login';
   boot();
-};
+}
+
+install({ pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, thaiTime, app, parseCSV, mapRows, normGrade, adminTabs: ADMIN_TABS, logout });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 boot().catch((e) => (app.innerHTML = `<div class="card"><p class="err">${esc(e.message)}</p><button onclick="location.reload()">ลองใหม่</button></div>`));

@@ -138,7 +138,7 @@ r = await call('GET', '/api/admin/health', null, teacher);
 assert.equal(r.status, 403);
 r = await call('GET', '/api/admin/health', null, admin);
 assert.equal(r.data.update_available, true);
-assert.equal(r.data.schema, '0001_init.sql');
+assert.match(r.data.schema, /^\d{4}_.*\.sql$/);
 
 r = await call('POST', '/api/auth/login', { email: 'teacher.a@school.th', password: 'wrong-password' });
 assert.equal(r.status, 401);
