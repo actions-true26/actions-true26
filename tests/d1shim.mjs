@@ -2,13 +2,15 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 
+export const counter = { q: 0 };
 class Stmt {
   constructor(db, sql, args = []) { this.db = db; this.sql = sql; this.args = args; }
   bind(...args) { return new Stmt(this.db, this.sql, args.map((a) => (a === undefined ? null : a))); }
   _p() { return this.db.prepare(this.sql); }
-  async all() { return { results: this._p().all(...this.args) }; }
-  async first() { return this._p().get(...this.args) ?? null; }
+  async all() { counter.q++; return { results: this._p().all(...this.args) }; }
+  async first() { counter.q++; return this._p().get(...this.args) ?? null; }
   async run() {
+    counter.q++;
     const r = this._p().run(...this.args);
     return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
   }
@@ -25,11 +27,14 @@ export function makeD1(migrationsDir) {
     raw: db,
     prepare: (sql) => new Stmt(db, sql),
     async batch(stmts) {
+      const q0 = counter.q;
       db.exec('BEGIN');
       try {
         const out = [];
-        for (const s of stmts) out.push(await s.run());
+        // เหมือน D1 จริง: คำสั่งอ่านคืน results ด้วย
+        for (const s of stmts) out.push(/^\s*(SELECT|WITH)\b/i.test(s.sql) ? { ...(await s.all()), meta: {} } : { results: [], ...(await s.run()) });
         db.exec('COMMIT');
+        counter.q = q0 + 1; // D1 นับทั้งชุดเป็นคำขอเดียว
         return out;
       } catch (e) {
         db.exec('ROLLBACK');

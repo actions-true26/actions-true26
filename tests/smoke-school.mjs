@@ -1,6 +1,6 @@
 // ทดสอบเส้นทางหลักของ ActionsTrue26 แบบครบวงจรในเครื่อง
 import assert from 'node:assert/strict';
-import { makeD1 } from './d1shim.mjs';
+import { makeD1, counter } from './d1shim.mjs';
 
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -127,6 +127,16 @@ r = await call('POST', '/api/attendance/ops', { ops: [{ ...ops[0], op_id: 'op-aa
 assert.equal(r.data.results[0].status, 'ok');
 r = await call('GET', `/api/attendance/sheet?classroom_id=${c1.id}&date=2027-05-17&slot=0`, null, teacher);
 assert.equal(r.data.marks.find((m) => m.student_id === s1[0].id).code, 2, 'แก้สถานะได้');
+// ส่งทั้งห้องครั้งเดียว: จำนวนคำสั่งฐานข้อมูลต้องคงที่ ไม่โตตามจำนวนคน (กันเพดาน CPU/คำสั่งของ Workers ฟรี)
+{
+  const many = [];
+  for (let i = 0; i < 40; i++) many.push({ op_id: `op-bulk-${String(i).padStart(4, '0')}`, classroom_id: c1.id, date: '2027-05-18', slot: 0, student_id: s1[i % 2].id, code: 1 + (i % 3) });
+  const q0 = counter.q;
+  r = await call('POST', '/api/attendance/ops', { ops: many }, teacher);
+  const used = counter.q - q0;
+  assert.ok(r.data.results.every((x) => x.status === 'ok'), JSON.stringify(r.data.results.slice(0, 2)));
+  assert.ok(used < 25, `ใช้คำสั่งฐานข้อมูล ${used} ครั้ง (ควรคงที่)`);
+}
 
 r = await call('GET', '/api/reports/daily?date=2027-05-17&slot=0', null, admin);
 const row = r.data.rows.find((x) => x.id === c1.id);
