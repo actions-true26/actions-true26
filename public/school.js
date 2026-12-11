@@ -164,20 +164,32 @@ export function install(x) {
     for (const e of d.entries) { const k = e.weekday + '|' + e.slot; at.set(k, (at.get(k) || []).concat(e)); }
     const today = weekdayOf(todayTH()), now = nowHM();
     const nowSlot = slots.find((s) => s.starts <= now && now < s.ends)?.slot;
-    const cellHtml = (list, isNow) => list
-      ? `<div class="cell ${hue(list[0].code || list[0].name)} ${isNow ? 'now' : ''}"><b>${esc(list[0].code || '')}</b>${esc(list[0].name || '')}<br><span class="tiny muted">${c ? esc(list.map((e) => e.teacher).join(', ')) : esc(list.map((e) => e.classroom).join(', '))}${list[0].place ? ' · ' + esc(list[0].place) : ''}</span></div>`
-      : `<div class="cell free ${isNow ? 'now' : ''}"></div>`;
     const sel = Number(params.get('d')) || (today <= days.length ? today : 1);
     const { classrooms } = isStaff() ? await GET('/api/classrooms') : { classrooms: [] };
-    app.innerHTML = `<h1>${esc(d.title)}</h1>
-      ${isStaff() ? `<div class="card row noprint"><div><label>ดูตาราง</label><select id="pick"><option value="t:me">ตารางสอนของฉัน</option>${classrooms.map((r) => `<option value="c:${r.id}" ${String(r.id) === c ? 'selected' : ''}>ตารางเรียน ${esc(r.label)}</option>`).join('')}</select></div></div>` : ''}
-      ${!d.entries.length ? '<div class="card empty">ยังไม่มีตาราง (งานตารางสอนนำเข้าได้ที่เมนูผู้ดูแล → ตารางสอน)</div>' : `
-      <div class="card scroll noprint-sm"><table class="tt"><thead><tr><th></th>${slots.map((s) => `<th>คาบ ${s.slot}<br><span class="tiny muted">${esc(s.starts)}</span></th>`).join('')}</tr></thead>
-        <tbody>${days.map((w) => `<tr><td class="day">${DAY[w]}</td>${slots.map((s) => `<td>${cellHtml(at.get(w + '|' + s.slot), w === today && s.slot === nowSlot)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <h2 class="noprint">รายวัน</h2>
-      <div class="tabs noprint">${days.map((w) => `<a href="#/timetable?${c ? 'c=' + c : 't=' + (t || 'me')}&d=${w}" class="${w === sel ? 'on' : ''}">${DAY_SHORT[w]}${w === today ? ' (วันนี้)' : ''}</a>`).join('')}</div>
-      <div class="daylist noprint">${slots.map((s) => `<div class="slot"><div class="tm">คาบ ${s.slot}<br>${esc(s.starts)}</div>${cellHtml(at.get(sel + '|' + s.slot), sel === today && s.slot === nowSlot)}</div>`).join('')}</div>`}
-      ${xbar('#app', d.title)}`;
+    const mine = !c && (!t || t === 'me');
+    // ช่องในตาราง แบบเดียวกับตารางสอนในหน้าเช็คชื่อของระบบเดิม (แตะเพื่อไปเช็คชื่อคาบนั้นได้)
+    const cellHtml = (list, w, isNow) => (list ? list.map((e) => {
+      const sub = c ? e.teacher : e.classroom;
+      const inner = `<b>${esc(e.code || e.name || '')}</b><small>${esc(sub || '')}${e.place ? ' · ' + esc(e.place) : ''}</small>`;
+      const go = mine && isStaff() && w === today && e.classroom_id ? `#/check?c=${e.classroom_id}&s=${e.slot}` : '';
+      return go ? `<a class="ck-wc ${isNow ? 'cur' : ''}" href="${go}" title="${esc(e.name || '')}">${inner}</a>` : `<span class="ck-wc ${isNow ? 'cur' : ''}" title="${esc(e.name || '')}">${inner}</span>`;
+    }).join('') : '');
+    app.innerHTML = `<div id="ttCap">
+      <section class="ck-week tt-page">
+        <div class="ck-wh">
+          <b>📅 ${esc(d.title)}</b>
+          ${isStaff() ? `<select id="pick" class="noexport"><option value="t:me">ตารางสอนของฉัน</option>${classrooms.map((r) => `<option value="c:${r.id}" ${String(r.id) === c ? 'selected' : ''}>ตารางเรียน ${esc(r.label)}</option>`).join('')}</select>` : ''}
+        </div>
+        ${!d.entries.length ? '<p class="muted" style="padding:16px">ยังไม่มีตาราง (งานตารางสอนนำเข้าได้ที่เมนูผู้ดูแล → ตารางสอน)</p>' : `
+        <div class="ck-wscroll"><table class="ck-wt">
+          <thead><tr><th>วัน</th>${slots.map((s) => `<th>${s.slot}<small>${esc(s.starts)}-${esc(s.ends)}</small></th>`).join('')}</tr></thead>
+          <tbody>${days.map((w) => `<tr class="${w === today ? 'is-today' : ''}"><th class="d${w}">${DAY[w]}${w === today ? '<small>(วันนี้)</small>' : ''}</th>${slots.map((s) => `<td>${cellHtml(at.get(w + '|' + s.slot), w, w === today && s.slot === nowSlot)}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table></div>`}
+      </section>
+      ${d.entries.length ? `<div class="tabs noprint noexport tt-days">${days.map((w) => `<a href="#/timetable?${c ? 'c=' + c : 't=' + (t || 'me')}&d=${w}" class="${w === sel ? 'on' : ''}">${DAY_SHORT[w]}${w === today ? ' (วันนี้)' : ''}</a>`).join('')}</div>
+      <div class="daylist noprint noexport">${slots.map((s) => { const l = at.get(sel + '|' + s.slot); return `<div class="slot"><div class="tm">คาบ ${s.slot}<br>${esc(s.starts)}</div>${l ? `<div class="cell ${hue(l[0].code || l[0].name)} ${sel === today && s.slot === nowSlot ? 'now' : ''}"><b>${esc(l[0].code || '')}</b> ${esc(l[0].name || '')}<br><span class="tiny muted">${c ? esc(l.map((e) => e.teacher).join(', ')) : esc(l.map((e) => e.classroom).join(', '))}${l[0].place ? ' · ' + esc(l[0].place) : ''}</span></div>` : '<div class="cell free"></div>'}</div>`; }).join('')}</div>` : ''}
+      </div>
+      ${xbar('#ttCap', d.title)}`;
     $('#pick') && ($('#pick').onchange = () => { const [k, v] = $('#pick').value.split(':'); location.hash = `#/timetable?${k}=${v}`; });
   };
 

@@ -1,8 +1,9 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.2';
-import { install as installCheck } from './check.js?v=0.3.2';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.2';
-import { install as installGood } from './good.js?v=0.3.2';
+import { install } from './school.js?v=0.3.3';
+import { install as installCheck } from './check.js?v=0.3.3';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.3';
+import { install as installGood } from './good.js?v=0.3.3';
+import { install as installGate } from './gate.js?v=0.3.3';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -152,6 +153,11 @@ function updateNet() {
   const el = $('#net');
   el.hidden = navigator.onLine && !n;
   el.textContent = !navigator.onLine ? `ออฟไลน์ · รอส่ง ${n}` : `รอส่ง ${n}`;
+  const sy = $('#sync');
+  if (sy) {
+    sy.className = !navigator.onLine ? 'off' : n ? 'wait' : '';
+    sy.textContent = !navigator.onLine ? '● ออฟไลน์ (บันทึกในเครื่องได้)' : n ? `⏳ รอส่ง ${n} รายการ` : '✓ พร้อมใช้งาน';
+  }
 }
 
 let flushing = false;
@@ -546,9 +552,26 @@ async function boot() {
   state.me = await GET('/api/me').catch(() => null);
   const nav = $('#nav');
   nav.hidden = !state.me;
-  if (state.me) nav.querySelectorAll('[data-role=admin]').forEach((a) => (a.hidden = !state.me.user.roles.includes('admin')));
-  // หน้าที่นักเรียน/ผู้ปกครองเข้าได้
-  if (state.me && state.me.user.kind !== 'staff') nav.querySelectorAll('[data-role=admin]').forEach((a) => (a.hidden = true));
+  if (state.me) {
+    const u = state.me.user;
+    const staff = u.kind === 'staff';
+    nav.querySelectorAll('[data-role=admin]').forEach((a) => (a.hidden = !staff || !u.roles.includes('admin')));
+    nav.querySelectorAll('[data-staff]').forEach((a) => (a.hidden = !staff));
+    $('#hdrMe').textContent = String(u.display_name || '?').replace(/^(นาย|นางสาว|นาง|เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.)\s*/, '').slice(0, 1) || '?';
+    $('#hdrMeHead').innerHTML = `<b>${esc(u.display_name || '')}</b><small>${esc(staff ? (u.roles.includes('admin') ? 'ผู้ดูแลระบบ' : u.roles.includes('director') ? 'ผู้บริหาร' : 'ครู / บุคลากร') : u.kind === 'student' ? 'นักเรียน' : 'ผู้ปกครอง')}</small>`;
+  }
+  const menu = $('#hdrMenu');
+  $('#hdrMe').onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+  document.addEventListener('click', (e) => { if (!e.target.closest('.hb-me-wrap')) menu.hidden = true; });
+  menu.addEventListener('click', (e) => { if (e.target.closest('a,button')) menu.hidden = true; });
+  $('#hdrLogout').onclick = () => logout();
+  const refresh = async () => {
+    const b = $('#hdrRefresh');
+    b.classList.add('spin');
+    try { await flushQueue(); await route(); toast('อัปเดตข้อมูลแล้ว'); } finally { b.classList.remove('spin'); }
+  };
+  $('#hdrRefresh').onclick = refresh;
+  $('#sync').onclick = (e) => { e.preventDefault(); refresh(); };
   updateNet();
   flushQueue();
   return route();
@@ -568,7 +591,7 @@ async function route() {
     if (isAdmin && !state.status.done && page !== 'setup' && page !== 'admin') return (location.hash = '#/setup');
     if ((page === 'setup' || page === 'admin') && !isAdmin) return (location.hash = '#/home');
     if (state.me.user.kind !== 'staff' && !FAMILY_PAGES.has(page)) return (location.hash = '#/home');
-    $('#back').hidden = !page || page === 'home';
+    $('#hdrBack').hidden = !page || page === 'home';
     const fn = pages[page] || pages.home;
     await fn(params, arg);
     scrollTo(0, 0);
@@ -592,6 +615,7 @@ async function logout() {
 install({ pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, thaiTime, app, parseCSV, mapRows, normGrade, adminTabs: ADMIN_TABS, logout, xbar, templateBox });
 installCheck({ pages, GET, $, esc, toast, state, todayTH, thaiTime, app, loadQ, saveQ, opId, flushQueue, xbar });
 installGood({ pages, api, GET, $, esc, toast, state, todayTH, app, xbar });
+installGate({ pages, api, GET, $, esc, toast, state, app, xbar });
 installExport(toast);
 installTemplates();
 
