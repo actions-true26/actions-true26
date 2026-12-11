@@ -55,6 +55,10 @@ const routes = [
   ['GET', '/api/gate/summary', (c) => gt.summary(c.env, c.url, c.user)],
   ['GET', '/api/stats/overview', (c) => st.overview(c.env, c.url, c.user)],
   ['GET', '/api/stats/students', (c) => st.students(c.env, c.url, c.user)],
+  ['GET', '/api/stats/range', (c) => st.rangeStats(c.env, c.url, c.user)],
+  ['GET', '/api/stats/week', (c) => st.week(c.env, c.url, c.user)],
+  ['GET', '/api/stats/teachers', (c) => st.teachers(c.env, c.url, c.user)],
+  ['GET', '/api/stats/ms', (c) => st.msReport(c.env, c.url, c.user)],
   ['GET', '/api/dashboard', (c) => sc.dashboard(c.env, c.url, c.user)],
   // ผู้ดูแล
   ['POST', '/api/setup/step', (c) => admin.setupStep(c.env, c.req, c.user)],
