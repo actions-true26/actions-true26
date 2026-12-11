@@ -157,6 +157,7 @@ r = await call('GET', `/api/stats/week?classroom_id=${r.data.students[0].cid}`, 
 r = await call('GET', '/api/stats/teachers', null, teacher); assert.equal(r.status, 403, 'สถิติครูเฉพาะผู้บริหาร');
 r = await call('GET', '/api/stats/teachers', null, director); ok(r);
 r = await call('GET', '/api/stats/ms', null, teacher); ok(r);
+r = await call('GET', '/api/stats/mine', null, teacher); ok(r); assert.ok(Array.isArray(r.data.homerooms));
 
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
