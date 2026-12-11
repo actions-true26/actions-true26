@@ -152,6 +152,11 @@ r = await call('GET', '/api/gate/summary', null, director); ok(r);
 // สรุปเช็คชื่อแบบแดชบอร์ดเดิม
 r = await call('GET', '/api/stats/overview', null, teacher); ok(r); assert.ok(r.data.rooms.length >= 1 && r.data.slots.length >= 1);
 r = await call('GET', '/api/stats/students', null, director); ok(r); assert.ok(r.data.rows.length >= 3);
+r = await call('GET', '/api/stats/range', null, teacher); ok(r); assert.ok(r.data.students.length >= 3);
+r = await call('GET', `/api/stats/week?classroom_id=${r.data.students[0].cid}`, null, teacher); ok(r);
+r = await call('GET', '/api/stats/teachers', null, teacher); assert.equal(r.status, 403, 'สถิติครูเฉพาะผู้บริหาร');
+r = await call('GET', '/api/stats/teachers', null, director); ok(r);
+r = await call('GET', '/api/stats/ms', null, teacher); ok(r);
 
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
