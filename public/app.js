@@ -1,10 +1,10 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.4';
-import { install as installCheck } from './check.js?v=0.3.4';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.4';
-import { install as installGood } from './good.js?v=0.3.4';
-import { install as installGate } from './gate.js?v=0.3.4';
-import { install as installStats } from './stats.js?v=0.3.4';
+import { install } from './school.js?v=0.3.5';
+import { install as installCheck } from './check.js?v=0.3.5';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.5';
+import { install as installGood } from './good.js?v=0.3.5';
+import { install as installGate } from './gate.js?v=0.3.5';
+import { install as installStats } from './stats.js?v=0.3.5';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
