@@ -59,6 +59,7 @@ const routes = [
   ['GET', '/api/stats/week', (c) => st.week(c.env, c.url, c.user)],
   ['GET', '/api/stats/teachers', (c) => st.teachers(c.env, c.url, c.user)],
   ['GET', '/api/stats/ms', (c) => st.msReport(c.env, c.url, c.user)],
+  ['GET', '/api/stats/mine', (c) => st.mine(c.env, c.url, c.user)],
   ['GET', '/api/dashboard', (c) => sc.dashboard(c.env, c.url, c.user)],
   // ผู้ดูแล
   ['POST', '/api/setup/step', (c) => admin.setupStep(c.env, c.req, c.user)],

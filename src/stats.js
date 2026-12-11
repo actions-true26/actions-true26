@@ -226,3 +226,34 @@ export async function msReport(env, url, user) {
     })),
   });
 }
+
+// รายงานของฉัน (ครู): คาบสอนที่เช็คแล้ว/ยังไม่เช็ค + การเช็คเข้าแถวห้องที่ปรึกษา + แนวโน้มรายสัปดาห์
+export async function mine(env, url, user) {
+  staffOnly(user);
+  const db = env.DB;
+  const term = await currentTerm(db);
+  if (!term) return json({ term: null });
+  const to = url.searchParams.get('to') || todayTH();
+  need(isDate(to), 'วันที่ไม่ถูกต้อง');
+  const [days, hol, tt, sess, hr, hrSess, trend] = await db.batch([
+    db.prepare('SELECT DISTINCT on_date AS d FROM attendance_sessions WHERE slot = 0 AND on_date BETWEEN ? AND ? ORDER BY on_date').bind(term.starts_on, to),
+    db.prepare('SELECT on_date AS d FROM holidays WHERE term_id = ?').bind(term.id),
+    db.prepare(`SELECT t.weekday AS w, t.slot, t.classroom_id AS cid, c.label AS room, sb.code, sb.name FROM timetable_entries t
+                  JOIN classrooms c ON c.id = t.classroom_id LEFT JOIN subjects sb ON sb.id = t.subject_id WHERE t.term_id = ? AND t.teacher_id = ?`).bind(term.id, user.id),
+    db.prepare(`SELECT DISTINCT a.classroom_id AS cid, a.on_date AS d, a.slot FROM timetable_entries t
+                  JOIN attendance_sessions a ON a.classroom_id = t.classroom_id AND a.slot = t.slot AND CAST(strftime('%w', a.on_date) AS INTEGER) = t.weekday % 7
+                 WHERE t.term_id = ? AND t.teacher_id = ? AND a.on_date BETWEEN ? AND ?`).bind(term.id, user.id, term.starts_on, to),
+    db.prepare(`SELECT c.id, c.label FROM classroom_teachers ct JOIN classrooms c ON c.id = ct.classroom_id WHERE ct.user_id = ? AND c.term_id = ?`).bind(user.id, term.id),
+    db.prepare(`SELECT a.classroom_id AS cid, a.on_date AS d FROM attendance_sessions a
+                 WHERE a.slot = 0 AND a.on_date BETWEEN ? AND ? AND a.classroom_id IN (SELECT ct.classroom_id FROM classroom_teachers ct WHERE ct.user_id = ?)`).bind(term.starts_on, to, user.id),
+    db.prepare(`SELECT a.classroom_id AS cid, MIN(a.on_date) AS d, SUM(CASE WHEN m.code IN (1, 6, 4, 5) THEN 1 ELSE 0 END) AS p, COUNT(m.student_id) AS n
+                  FROM attendance_sessions a JOIN attendance_marks m ON m.session_id = a.id
+                 WHERE a.slot = 0 AND a.on_date BETWEEN ? AND ? AND a.classroom_id IN (SELECT ct.classroom_id FROM classroom_teachers ct WHERE ct.user_id = ?)
+                 GROUP BY a.classroom_id, strftime('%Y-%W', a.on_date) ORDER BY d`).bind(term.starts_on, to, user.id),
+  ]);
+  const H = new Set(hol.results.map((h) => h.d));
+  return json({
+    term, to, days: days.results.map((d) => d.d).filter((d) => !H.has(d)),
+    timetable: tt.results, sessions: sess.results, homerooms: hr.results, hrSessions: hrSess.results, trend: trend.results,
+  });
+}
