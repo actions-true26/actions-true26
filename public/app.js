@@ -1,12 +1,12 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.7';
-import { install as installCheck } from './check.js?v=0.3.7';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.7';
-import { install as installGood } from './good.js?v=0.3.7';
-import { install as installGate } from './gate.js?v=0.3.7';
-import { install as installStats } from './stats.js?v=0.3.7';
-import { install as installMyclass } from './myclass.js?v=0.3.7';
-import { install as installStudent } from './student.js?v=0.3.7';
+import { install } from './school.js?v=0.3.8';
+import { install as installCheck } from './check.js?v=0.3.8';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.8';
+import { install as installGood } from './good.js?v=0.3.8';
+import { install as installGate } from './gate.js?v=0.3.8';
+import { install as installStats } from './stats.js?v=0.3.8';
+import { install as installMyclass } from './myclass.js?v=0.3.8';
+import { install as installStudent } from './student.js?v=0.3.8';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -414,14 +414,98 @@ async function importPanels(el) {
 // ---------- ผู้ดูแล ----------
 const ADMIN_TABS = [['school', 'โรงเรียน', (el) => adminSchool(el)], ['users', 'ผู้ใช้', (el) => adminUsers(el)], ['import', 'นำเข้า', (el) => importPanels(el)], ['codes', 'สถานะเช็กชื่อ', (el) => adminCodes(el)], ['health', 'สุขภาพระบบ', (el) => adminHealth(el)]];
 
+// เมนูจัดการ — ยึดหน้าตาเมนู "จัดการ" ของระบบเดิม (ปุ่มใหญ่ไอคอนสี + คำอธิบาย) แล้วแตะเข้าไปทีละเรื่อง
+const ADMIN_MENU = [
+  ['periods', '⏰', 'amber', 'ตั้งค่าเวลาคาบ', 'เวลาเข้าแถวและเวลาแต่ละคาบ ใช้กับเช็คชื่อ ตารางสอน และเช็คสาย'],
+  ['holidays', '🏖️', 'amber', 'ตั้งค่าวันหยุด', 'วันหยุดราชการ + วันหยุดของโรงเรียน (ไม่นับเป็นวันเรียน)'],
+  ['users', '🛡️', 'slate', 'ตั้งค่าบทบาท / ผู้ใช้', 'กำหนด ผอ. / ทะเบียน / ตารางสอน / เวรประตู / ปิดบัญชี'],
+  ['timetable', '📅', 'teal', 'ตารางสอน', 'นำเข้าตารางสอนทั้งโรงเรียนจากไฟล์ Excel/CSV'],
+  ['import', '📥', 'sky', 'นำเข้านักเรียน / บุคลากร', 'ไฟล์ตัวอย่างพร้อมกรอก · ห้องเรียน · ครูที่ปรึกษา'],
+  ['good', '💗', 'pink', 'รายการความดี', 'ตั้งค่ารายการให้คะแนน / หักคะแนน และรายการที่ต้องอนุมัติ'],
+  ['codes', '🔤', 'violet', 'สถานะเช็คชื่อ', 'ตัวอักษร สี และสถานะที่เปิดใช้'],
+  ['school', '🏫', 'indigo', 'ข้อมูลโรงเรียน', 'ชื่อโรงเรียน · เข้าระบบด้วย Google · อัปเดตระบบ'],
+  ['health', '🩺', 'emerald', 'สุขภาพระบบ', 'เวอร์ชัน ฐานข้อมูล และสิ่งที่ควรตรวจ'],
+];
 pages.admin = async (params) => {
-  const tab = params.get('t') || 'health';
-  app.innerHTML = `<h1>ผู้ดูแลระบบ</h1>
-    <div class="tabs">${ADMIN_TABS.map(([k, t]) => `<a href="#/admin?t=${k}" class="${k === tab ? 'on' : ''}">${t}</a>`).join('')}<a href="#/setup">ตัวช่วยตั้งค่า</a></div>
-    <div id="tab"></div>`;
-  const el = $('#tab');
-  return (ADMIN_TABS.find((t) => t[0] === tab) || ADMIN_TABS.find((t) => t[0] === 'health'))[2](el);
+  const tab = params.get('t');
+  const all = [...ADMIN_TABS, ['periods', 'เวลาคาบ', (el) => adminPeriods(el)], ['holidays', 'วันหยุด', (el) => adminHolidays(el)]];
+  const found = tab && all.find((t) => t[0] === tab);
+  if (!found) {
+    app.innerHTML = `<div class="adm">
+      <div class="adm-hd"><span>🛠️</span><div><b>จัดการ (ผู้ดูแลระบบ)</b><small>${esc(state.settings?.school?.name || '')}</small></div></div>
+      <div class="adm-menu">${ADMIN_MENU.map(([k, i, c, t, d]) => `<a href="#/admin?t=${k}" class="adm-it ${c}"><span class="ic">${i}</span><span><b>${t}</b><small>${d}</small></span></a>`).join('')}
+        ${ADMIN_TABS.filter((t) => !ADMIN_MENU.some((m) => m[0] === t[0])).map(([k, t]) => `<a href="#/admin?t=${k}" class="adm-it slate"><span class="ic">⚙️</span><span><b>${esc(t)}</b><small>ตั้งค่าเพิ่มเติม</small></span></a>`).join('')}</div>
+      <div class="adm-more"><a href="#/setup" class="adm-it slate"><span class="ic">🧭</span><span><b>ตัวช่วยตั้งค่าครั้งแรก</b><small>ทำตามขั้นตอนเมื่อเริ่มใช้ระบบ</small></span></a>
+        <a href="#/report?t=teach" class="adm-it indigo"><span class="ic">📊</span><span><b>สถิติครู</b><small>การเช็คชื่อคาบสอน และการเช็คเข้าแถว</small></span></a></div></div>`;
+    return;
+  }
+  const m = ADMIN_MENU.find((x) => x[0] === tab);
+  app.innerHTML = `<div class="adm-sec"><a href="#/admin" class="adm-back">‹ เมนูจัดการ</a><h1>${m ? m[1] + ' ' + m[3] : esc(found[1])}</h1></div><div id="tab"></div>`;
+  return found[2]($('#tab'));
 };
+
+async function curTerm() {
+  const terms = await GET('/api/admin/terms');
+  return terms.find((t) => t.is_current) || terms[0] || null;
+}
+const saveTerm = (t, patch) => api('PUT', '/api/admin/terms', { year_be: t.year_be, term_no: t.term_no, starts_on: t.starts_on, ends_on: t.ends_on, slots: t.slots, holidays: t.holidays, ...patch });
+
+async function adminPeriods(el) {
+  const t = await curTerm();
+  if (!t) { el.innerHTML = '<div class="card">ยังไม่มีภาคเรียน — ตั้งค่าที่ <a href="#/setup">ตัวช่วยตั้งค่า</a></div>'; return; }
+  let rows = t.slots.map((s) => ({ ...s }));
+  const draw = () => {
+    el.innerHTML = `<div class="card"><p class="muted small" style="margin-top:0">ภาคเรียนที่ ${t.term_no}/${t.year_be} · คาบ 0 = เข้าแถว/กิจกรรมหน้าเสาธง (ใช้ช่วงเวลานี้ตัดสิน "กักแถว" ที่ประตู) · คาบ 1 เริ่มเมื่อไร = เริ่มนับ "มาสาย"</p>
+      <div class="scroll"><table class="adm-pt"><thead><tr><th>คาบ</th><th>ชื่อ</th><th>เริ่ม</th><th>สิ้นสุด</th><th></th></tr></thead><tbody>
+      ${rows.map((r, i) => `<tr data-i="${i}"><td><b>${r.slot}</b></td><td><input data-k="label" value="${esc(r.label)}"></td><td><input type="time" data-k="starts" value="${esc(r.starts)}"></td><td><input type="time" data-k="ends" value="${esc(r.ends)}"></td><td>${i === rows.length - 1 && r.slot > 0 ? '<button type="button" class="ghost" data-del>ลบ</button>' : ''}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="actions"><button type="button" class="ghost" id="add" ${rows.length > 12 ? 'disabled' : ''}>+ เพิ่มคาบ</button><button type="button" id="save">บันทึกเวลาคาบ</button></div><p class="out" id="out"></p></div>`;
+    el.querySelectorAll('input').forEach((inp) => (inp.oninput = () => { rows[Number(inp.closest('tr').dataset.i)][inp.dataset.k] = inp.value; }));
+    el.querySelector('[data-del]') && (el.querySelector('[data-del]').onclick = () => { rows.pop(); draw(); });
+    $('#add').onclick = () => { const last = rows[rows.length - 1]; const n = last.slot + 1; const [h, mm] = last.ends.split(':').map(Number); const st = h * 60 + mm; const f = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; rows.push({ slot: n, label: `คาบ ${n}`, starts: f(st), ends: f(st + 50) }); draw(); };
+    $('#save').onclick = async () => {
+      for (const r of rows) if (!/^\d\d:\d\d$/.test(r.starts) || !/^\d\d:\d\d$/.test(r.ends) || r.starts >= r.ends) return toast(`เวลาของ${r.label || 'คาบ ' + r.slot}ไม่ถูกต้อง`);
+      for (let i = 1; i < rows.length; i++) if (rows[i].starts < rows[i - 1].ends) return toast(`${rows[i].label} เริ่มก่อน${rows[i - 1].label}จบ`);
+      await saveTerm(t, { slots: rows });
+      t.slots = rows;
+      $('#out').className = 'out ok'; $('#out').textContent = 'บันทึกแล้ว — มีผลกับหน้าเช็คชื่อ ตารางสอน และเช็คสายทันที';
+    };
+  };
+  draw();
+}
+
+// วันหยุดราชการที่วันที่ตายตัว (วันหยุดตามจันทรคติ เช่น มาฆบูชา วิสาขบูชา อาสาฬหบูชา เข้าพรรษา ให้เพิ่มเองตามประกาศแต่ละปี)
+const FIXED_HOLIDAYS = [['01-01', 'วันขึ้นปีใหม่'], ['04-06', 'วันจักรี'], ['04-13', 'วันสงกรานต์'], ['04-14', 'วันสงกรานต์'], ['04-15', 'วันสงกรานต์'], ['05-01', 'วันแรงงานแห่งชาติ'], ['05-04', 'วันฉัตรมงคล'], ['06-03', 'วันเฉลิมพระชนมพรรษาสมเด็จพระราชินี'], ['07-28', 'วันเฉลิมพระชนมพรรษา ร.10'], ['08-12', 'วันแม่แห่งชาติ'], ['10-13', 'วันนวมินทรมหาราช'], ['10-23', 'วันปิยมหาราช'], ['12-05', 'วันพ่อแห่งชาติ'], ['12-10', 'วันรัฐธรรมนูญ'], ['12-31', 'วันสิ้นปี']];
+async function adminHolidays(el) {
+  const t = await curTerm();
+  if (!t) { el.innerHTML = '<div class="card">ยังไม่มีภาคเรียน — ตั้งค่าที่ <a href="#/setup">ตัวช่วยตั้งค่า</a></div>'; return; }
+  let list = t.holidays.map((h) => ({ ...h }));
+  const inTerm = () => {
+    const out = [];
+    for (let y = Number(t.starts_on.slice(0, 4)); y <= Number(t.ends_on.slice(0, 4)); y++) for (const [md, l] of FIXED_HOLIDAYS) { const d = `${y}-${md}`; const wd = new Date(d + 'T00:00:00Z').getUTCDay(); if (d >= t.starts_on && d <= t.ends_on && wd > 0 && wd < 6) out.push({ on_date: d, label: l }); }
+    return out;
+  };
+  const draw = () => {
+    list.sort((a, b) => a.on_date.localeCompare(b.on_date));
+    const miss = inTerm().filter((h) => !list.some((x) => x.on_date === h.on_date));
+    el.innerHTML = `<div class="card"><p class="muted small" style="margin-top:0">ภาคเรียนที่ ${t.term_no}/${t.year_be} (${thaiDate(t.starts_on)} – ${thaiDate(t.ends_on)}) · วันหยุดจะไม่นับเป็นวันเรียน ในรายงาน สถิติครู และการ์ดผู้ปกครอง</p>
+      ${miss.length ? `<div class="adm-hint">มีวันหยุดราชการในภาคเรียนนี้ที่ยังไม่ได้ใส่ ${miss.length} วัน (${miss.map((h) => thaiDate(h.on_date)).join(', ')}) <button type="button" id="addFixed">เพิ่มทั้งหมด</button></div>` : ''}
+      <div class="adm-hl">${list.map((h, i) => `<div><b>${esc(thaiDate(h.on_date))}</b><span>${esc(h.label)}</span><button type="button" class="ghost" data-del="${i}">ลบ</button></div>`).join('') || '<p class="muted">ยังไม่มีวันหยุด</p>'}</div>
+      <div class="row" style="margin-top:10px"><div><label>วันที่</label><input type="date" id="hd" min="${t.starts_on}" max="${t.ends_on}"></div><div style="flex:2"><label>ชื่อวันหยุด</label><input id="hl" placeholder="เช่น วันมาฆบูชา / กีฬาสีโรงเรียน"></div></div>
+      <div class="actions"><button type="button" class="ghost" id="add">+ เพิ่มวันหยุด</button><button type="button" id="save">บันทึกวันหยุด</button></div><p class="out" id="out"></p>
+      <p class="tiny muted">วันหยุดตามจันทรคติ (มาฆบูชา วิสาขบูชา อาสาฬหบูชา เข้าพรรษา) และวันหยุดชดเชย เปลี่ยนทุกปี ให้เพิ่มเองตามประกาศ</p></div>`;
+    el.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { list.splice(Number(b.dataset.del), 1); draw(); }));
+    $('#addFixed') && ($('#addFixed').onclick = () => { list.push(...miss); draw(); toast('เพิ่มแล้ว กดบันทึกเพื่อยืนยัน'); });
+    $('#add').onclick = () => {
+      const d = $('#hd').value, l = $('#hl').value.trim();
+      if (!d || !l) return toast('ใส่วันที่และชื่อวันหยุด');
+      if (list.some((x) => x.on_date === d)) return toast('มีวันนี้อยู่แล้ว');
+      list.push({ on_date: d, label: l }); draw();
+    };
+    $('#save').onclick = async () => { await saveTerm(t, { holidays: list }); t.holidays = list; $('#out').className = 'out ok'; $('#out').textContent = `บันทึกแล้ว ${list.length} วัน`; };
+  };
+  draw();
+}
 
 async function adminSchool(el) {
   const s = await GET('/api/settings');
