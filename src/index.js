@@ -1,5 +1,6 @@
 // ActionsTrue26 — Worker หลัก: รับเฉพาะ /api/* ที่เหลือเป็นไฟล์หน้าเว็บใน public/
 import * as gd from './goodness.js';
+import * as gt from './gate.js';
 import { HttpError, json, scrub } from './util.js';
 import { run, getMeta } from './db.js';
 import * as auth from './auth.js';
@@ -47,6 +48,10 @@ const routes = [
   ['POST', '/api/gate/mark', (c) => sc.gateMark(c.env, c.req, c.user)],
   ['POST', /^\/api\/gate\/(\d+)\/undo$/, (c, m) => sc.gateUndo(c.env, c.user, Number(m[1]))],
   ['GET', '/api/gate/today', (c) => sc.gateToday(c.env, c.url, c.user)],
+  ['GET', '/api/gate/init', (c) => gt.init(c.env, c.user)],
+  ['GET', '/api/gate/day', (c) => gt.day(c.env, c.url, c.user)],
+  ['POST', '/api/gate/save', (c) => gt.save(c.env, c.req, c.user)],
+  ['GET', '/api/gate/summary', (c) => gt.summary(c.env, c.url, c.user)],
   ['GET', '/api/dashboard', (c) => sc.dashboard(c.env, c.url, c.user)],
   // ผู้ดูแล
   ['POST', '/api/setup/step', (c) => admin.setupStep(c.env, c.req, c.user)],

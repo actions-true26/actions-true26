@@ -75,10 +75,10 @@ export async function board(env, url, user) {
     students = await all(
       db,
       `SELECT s.id, s.student_code, s.prefix, s.first_name, s.last_name, s.nickname, s.photo_url, e.number, c.id AS classroom_id, c.label AS classroom
-         FROM enrollments e JOIN students s ON s.id = e.student_id JOIN classrooms c ON c.id = e.classroom_id
+         FROM enrollments e JOIN students s ON s.id = e.student_id JOIN classrooms c ON c.id = e.classroom_id LEFT JOIN grade_levels gl ON gl.code = c.grade_code
         WHERE e.term_id = ? AND s.status = 'active'
           AND (s.student_code LIKE ? OR (s.first_name || ' ' || s.last_name) LIKE ? OR IFNULL(s.nickname, '') LIKE ? OR c.label LIKE ?)
-        ORDER BY c.sort_order, e.number LIMIT 80`,
+        ORDER BY gl.sort_order, c.room_no, e.number LIMIT 80`,
       term.id, like, like, like, like,
     );
   } else {
