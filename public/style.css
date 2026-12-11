@@ -751,3 +751,31 @@ span.ck-wc { cursor: default; }
 .mc-msg { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #e2e8f0; border-radius: 14px; padding: 10px; }
 .mc-msg .t { flex: 1; min-width: 0; } .mc-msg pre { white-space: pre-wrap; font: inherit; font-size: 12.5px; color: #475569; margin: 6px 0 0; }
 .mc-msg button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+/* ===== ข้อมูลนักเรียนรายคน ===== */
+.sd-av { position: relative; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; flex-shrink: 0; background: #fff; color: #1e3a8a; font-size: 28px; font-weight: 800; border: 3px solid rgba(255,255,255,.6); }
+.sd-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sd-hero .st-hl p a { color: #fde68a; }
+.sd-tier { font-size: 14px; padding: 6px 14px; }
+.sd-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.sd-tag { font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #fff7ed; color: #7c2d12; border: 1px solid #fed7aa; }
+.sd-tag.ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; } .sd-tag.hint { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
+.sd-kps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; } @media (min-width: 760px) { .sd-kps { grid-template-columns: repeat(6, 1fr); } }
+.sd-kp { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 10px 6px; text-align: center; }
+.sd-kp small { display: block; font-size: 11px; font-weight: 700; color: #94a3b8; } .sd-kp b { display: block; font-size: 22px; font-weight: 900; line-height: 1.25; } .sd-kp span { font-size: 10.5px; color: #64748b; }
+.sd-heat { display: flex; flex-wrap: wrap; gap: 3px; } .sd-heat i { width: 14px; height: 22px; border-radius: 4px; display: block; }
+.sd-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; font-weight: 600; color: #64748b; margin-top: 8px; } .sd-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.sd-dow { display: flex; gap: 6px; padding: 12px 14px; } .sd-dow > div { flex: 1; display: grid; justify-items: center; gap: 2px; font-size: 11.5px; }
+.sd-dow span { height: 66px; display: flex; align-items: flex-end; } .sd-dow span i { display: block; width: 26px; border-radius: 6px 6px 0 0; } .sd-dow small { color: #64748b; font-weight: 600; }
+.sd-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; } .sd-sub:last-child { border: 0; }
+.sd-sub b { color: #e11d48; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 999px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+.sd-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 12px 14px; } .sd-chips span { font-size: 12px; font-weight: 700; color: #be123c; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 999px; padding: 2px 9px; }
+.sd-gn { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .sd-gn span { font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; }
+.sd-gn .c1 { background: #ecfdf5; color: #047857; } .sd-gn .c2 { background: #fff1f2; color: #be123c; } .sd-gn .c3 { background: #fffbeb; color: #b45309; } .sd-gn .c7 { background: #fff7ed; color: #c2410c; }
+.sd-list { list-style: none; margin: 0 0 6px; padding: 0; } .sd-list li { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
+.sd-list li span { color: #64748b; font-size: 12px; width: 72px; flex-shrink: 0; } .sd-list li b { flex: 1; font-weight: 600; } .sd-list li i { font-style: normal; font-weight: 800; } .sd-list li i.p { color: #059669; } .sd-list li i.m { color: #e11d48; }
+.sd-note { background: #eef2ff99; border: 1px solid #e0e7ff; border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
+.sd-note > div { display: flex; gap: 8px; align-items: center; } .sd-note > div b { color: #312e81; } .sd-note > div small { color: #64748b; margin-left: auto; }
+.sd-note button { background: none; border: 0; box-shadow: none; color: #94a3b8; padding: 0 4px; min-height: 0; min-width: 0; } .sd-note button:hover { color: #e11d48; }
+.sd-note p { margin: 4px 0 0; white-space: pre-line; color: #334155; } .sd-note p.res { color: #047857; font-weight: 600; }
+.sd-form { display: grid; gap: 8px; margin-top: 10px; } @media (min-width: 640px) { .sd-form { grid-template-columns: 160px 1fr; } .sd-form textarea, .sd-form #nResult, .sd-form button { grid-column: 1 / -1; } }
+.sd-form button { background: #4f46e5; color: #fff; border: 0; }

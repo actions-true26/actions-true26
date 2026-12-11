@@ -1,11 +1,12 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.6';
-import { install as installCheck } from './check.js?v=0.3.6';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.6';
-import { install as installGood } from './good.js?v=0.3.6';
-import { install as installGate } from './gate.js?v=0.3.6';
-import { install as installStats } from './stats.js?v=0.3.6';
-import { install as installMyclass } from './myclass.js?v=0.3.6';
+import { install } from './school.js?v=0.3.7';
+import { install as installCheck } from './check.js?v=0.3.7';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.7';
+import { install as installGood } from './good.js?v=0.3.7';
+import { install as installGate } from './gate.js?v=0.3.7';
+import { install as installStats } from './stats.js?v=0.3.7';
+import { install as installMyclass } from './myclass.js?v=0.3.7';
+import { install as installStudent } from './student.js?v=0.3.7';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -596,6 +597,7 @@ installGood({ pages, api, GET, $, esc, toast, state, todayTH, app, xbar });
 installGate({ pages, api, GET, $, esc, toast, state, app, xbar });
 installStats({ pages, GET, $, esc, state, app, xbar, todayTH });
 installMyclass({ pages, GET, api, $, esc, toast, state, app, xbar, todayTH });
+installStudent({ pages, GET, api, $, esc, toast, state, app, xbar });
 installExport(toast);
 installTemplates();
 
