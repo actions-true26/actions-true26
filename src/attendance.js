@@ -71,8 +71,21 @@ export async function sheet(env, url, user) {
         room.term_id, classroomId, weekday, slot,
       );
   const slotRow = await one(env.DB, 'SELECT label, starts, ends FROM period_slots WHERE term_id = ? AND slot = ?', room.term_id, slot);
+  // สถิติสะสมทั้งภาคเรียนรายคน (เข้าแถว หรือ คาบเรียนทุกวิชา) ใช้ในหน้าสรุปหลังบันทึกแบบระบบเดิม
+  const term = await one(env.DB, 'SELECT starts_on, ends_on FROM academic_terms WHERE id = ?', room.term_id);
+  const statRows = await all(
+    env.DB,
+    `SELECT m.student_id, m.code, COUNT(*) AS n FROM attendance_marks m JOIN attendance_sessions a ON a.id = m.session_id
+      WHERE a.on_date BETWEEN ? AND ? AND ${slot === 0 ? 'a.slot = 0' : 'a.slot > 0'}
+        AND m.student_id IN (SELECT student_id FROM enrollments WHERE classroom_id = ?)
+      GROUP BY m.student_id, m.code`,
+    term.starts_on, term.ends_on, classroomId,
+  );
+  const stats = {};
+  for (const r of statRows) (stats[r.student_id] ||= {})[r.code] = r.n;
   return json({
     info: info || null,
+    stats,
     slot_info: slotRow || null,
     classroom: { id: room.id, label: room.label },
     date,
