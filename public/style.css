@@ -494,3 +494,5 @@ textarea.bad { border-color: #e11d48 !important; }
 .gb-lv .gb-badge { width: 84px; text-align: center; flex-shrink: 0; }
 .gb .grow, .gb-hrow .grow, .gb-rank .grow, .gb-lv .grow { flex: 1 1 auto; min-width: 0; }
 .gb-pagehd .xbar { margin: 0; }
+.gb-bar:not(.show) { opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-50%, 40px); }
+.gb-bar { transition: transform .2s, opacity .2s; }
