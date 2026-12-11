@@ -1,4 +1,5 @@
 /* ActionsTrue26 — หน้าตาแบบแอป Actions เดิม (ไอคอนสี่เหลี่ยมมน พื้นพาสเทล) ปรับให้อ่านง่าย สะอาดตา ใช้ได้ทุกจอ */
+[hidden] { display: none !important; }
 :root {
   --ink: #1e2433; --muted: #5f6b80; --line: #e3e7ef; --card: #ffffff; --soft: #f4f6fb;
   --brand: #4f46e5; --brand-2: #eef2ff; --brand-ink: #3730a3;

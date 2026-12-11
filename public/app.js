@@ -186,7 +186,7 @@ pages.claim = async () => {
     <h1>ตั้งค่าระบบครั้งแรก</h1>
     <div class="card">
       <p class="muted">กรอกรหัสติดตั้งที่ได้จาก actions.info แล้วสร้างบัญชีผู้ดูแลหลักของโรงเรียน</p>
-      ${state.status.secrets_ok ? '' : '<p class="err">ยังไม่ได้ตั้งค่า SETUP_CODE หรือ APP_SECRET ใน Cloudflare ดูคู่มือติดตั้งขั้นที่ 3</p>'}
+      ${state.status.secrets_ok ? '' : `<div class="err"><p>รหัสลับใน Cloudflare (Worker → Settings → Variables and secrets) ยังไม่พร้อม:</p><ul>${Object.entries(state.status.secrets || { SETUP_CODE: 'missing', APP_SECRET: 'missing' }).filter(([, v]) => v !== 'ok').map(([k, v]) => `<li><code>${k}</code> ${v === 'missing' ? 'ยังไม่ได้ตั้ง' : `สั้นเกินไป (ต้องยาวอย่างน้อย ${k === 'APP_SECRET' ? 32 : 8} ตัว)`}</li>`).join('')}</ul><p class="small">แก้แล้วกด Deploy ใน Cloudflare แล้วรีเฟรชหน้านี้</p></div>`}
       <form id="f">
         <label>รหัสติดตั้ง</label><input name="setup_code" required autocomplete="off">
         <label>ชื่อ-สกุลผู้ดูแล</label><input name="display_name" required>

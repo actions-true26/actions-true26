@@ -15,9 +15,12 @@ export async function setupStatus(env) {
     step,
     done: step === 'done',
     secrets_ok: !!(env.SETUP_CODE && env.SETUP_CODE.length >= 8 && env.APP_SECRET && env.APP_SECRET.length >= 32),
+    // บอกเฉพาะว่าครบหรือสั้นไป (ไม่เปิดเผยค่า) ให้ผู้ติดตั้งรู้ว่าต้องแก้ตัวไหน
+    secrets: { SETUP_CODE: secretState(env.SETUP_CODE, 8), APP_SECRET: secretState(env.APP_SECRET, 32) },
     version: env.APP_VERSION,
   });
 }
+const secretState = (v, min) => (!v ? 'missing' : String(v).length < min ? 'too_short' : 'ok');
 
 export async function setupClaim(env, request) {
   need(env.SETUP_CODE && env.SETUP_CODE.length >= 8, 'ยังไม่ได้ตั้งค่า SETUP_CODE ใน Cloudflare (Settings → Variables and Secrets)', 500);
