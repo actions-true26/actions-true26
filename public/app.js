@@ -1,9 +1,10 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.3';
-import { install as installCheck } from './check.js?v=0.3.3';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.3';
-import { install as installGood } from './good.js?v=0.3.3';
-import { install as installGate } from './gate.js?v=0.3.3';
+import { install } from './school.js?v=0.3.4';
+import { install as installCheck } from './check.js?v=0.3.4';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.4';
+import { install as installGood } from './good.js?v=0.3.4';
+import { install as installGate } from './gate.js?v=0.3.4';
+import { install as installStats } from './stats.js?v=0.3.4';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -257,30 +258,6 @@ pages.invite = async (params, token) => {
     location.hash = '#/home';
     await boot();
   });
-};
-
-pages.report = async (params) => {
-  const d = params.get('d') || todayTH();
-  const s = Number(params.get('s') || 0);
-  const { slots } = await GET('/api/classrooms');
-  const r = await GET(`/api/reports/daily?date=${d}&slot=${s}`);
-  const tot = r.rows.reduce((a, x) => ({ total: a.total + x.total, present: a.present + (x.present || 0), absent: a.absent + (x.absent || 0), late: a.late + (x.late || 0), leave: a.leave + (x.leave || 0), done: a.done + (x.session_id ? 1 : 0) }), { total: 0, present: 0, absent: 0, late: 0, leave: 0, done: 0 });
-  app.innerHTML = `<div id="rpt">
-    <h1>สรุปการเช็กชื่อ</h1>
-    <div class="card row">
-      <div><label>วันที่</label><input id="d" type="date" value="${esc(d)}"></div>
-      <div><label>ช่วง</label><select id="s">${(slots || []).map((x) => `<option value="${x.slot}" ${x.slot === s ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div>
-    </div>
-    <p>เช็กแล้ว <b>${tot.done}</b>/${r.rows.length} ห้อง · มา ${tot.present} · ขาด <b class="err">${tot.absent}</b> · สาย ${tot.late} · ลา ${tot.leave} จาก ${tot.total} คน</p>
-    <div class="card" style="overflow:auto"><table>
-      <thead><tr><th>ห้อง</th><th class="num">ทั้งหมด</th><th class="num">มา</th><th class="num">ขาด</th><th class="num">สาย</th><th class="num">ลา</th><th>ผู้เช็ก</th></tr></thead>
-      <tbody>${r.rows.map((x) => `<tr>
-        <td><a href="#/check?c=${x.id}&s=${s}&d=${d}">${esc(x.label)}</a></td><td class="num">${x.total}</td>
-        ${x.session_id ? `<td class="num">${x.present}</td><td class="num">${x.absent}</td><td class="num">${x.late}</td><td class="num">${x.leave}</td><td class="small">${esc(x.taken_by)}<br><span class="muted">${esc(thaiTime(x.taken_at))}</span></td>`
-          : '<td colspan="5"><span class="pill bad">ยังไม่เช็ก</span></td>'}</tr>`).join('')}</tbody>
-    </table></div></div>
-    ${xbar('#rpt', `สรุปการเช็กชื่อ ${d}`)}`;
-  $('#d').onchange = $('#s').onchange = () => (location.hash = `#/report?d=${$('#d').value}&s=${$('#s').value}`);
 };
 
 // ---------- ตั้งค่าครั้งแรก (ตัวช่วยทีละขั้น) ----------
@@ -616,6 +593,7 @@ install({ pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, th
 installCheck({ pages, GET, $, esc, toast, state, todayTH, thaiTime, app, loadQ, saveQ, opId, flushQueue, xbar });
 installGood({ pages, api, GET, $, esc, toast, state, todayTH, app, xbar });
 installGate({ pages, api, GET, $, esc, toast, state, app, xbar });
+installStats({ pages, GET, $, esc, state, app, xbar, todayTH });
 installExport(toast);
 installTemplates();
 
