@@ -2,7 +2,8 @@
 // คำนวณด้วย GROUP BY ไม่กี่คำสั่ง เพื่อไม่ให้เกินเวลาของ Worker แม้มีนักเรียนหลายพันคน
 import { all, one, currentTerm } from './db.js';
 import { requireUser, hasRole } from './auth.js';
-import { json, need, isDate, todayTH } from './util.js';
+import { json, need, isDate, todayTH, readJson } from './util.js';
+import { canSeeStudent } from './school.js';
 
 const staffOnly = (user) => {
   requireUser(user);
@@ -256,4 +257,71 @@ export async function mine(env, url, user) {
     term, to, days: days.results.map((d) => d.d).filter((d) => !H.has(d)),
     timetable: tt.results, sessions: sess.results, homerooms: hr.results, hrSessions: hrSess.results, trend: trend.results,
   });
+}
+
+// รายละเอียดนักเรียนรายคนแบบหน้าต่างนักเรียนของระบบเดิม: แถบสีเข้าแถวรายวัน · ขาดตามวันในสัปดาห์ · วิชาที่ขาดบ่อย · บันทึกการติดตาม
+export async function studentDetail(env, user, sid) {
+  requireUser(user);
+  const db = env.DB;
+  need(await canSeeStudent(db, user, sid), 'ไม่มีสิทธิ์ดูข้อมูลนักเรียนคนนี้', 403);
+  const term = await currentTerm(db);
+  if (!term) return json({ term: null });
+  const to = todayTH();
+  const staff = user.kind === 'staff';
+  const [days, hol, line, per, subj, notes] = await db.batch([
+    db.prepare(`SELECT DISTINCT a.on_date AS d FROM attendance_sessions a JOIN enrollments e ON e.classroom_id = a.classroom_id AND e.term_id = ? AND e.student_id = ?
+                 WHERE a.slot = 0 AND a.on_date BETWEEN ? AND ? ORDER BY a.on_date`).bind(term.id, sid, term.starts_on, to),
+    db.prepare('SELECT on_date AS d FROM holidays WHERE term_id = ?').bind(term.id),
+    db.prepare(`SELECT a.on_date AS d, m.code, m.note FROM attendance_marks m JOIN attendance_sessions a ON a.id = m.session_id
+                 WHERE m.student_id = ? AND a.slot = 0 AND a.on_date BETWEEN ? AND ?`).bind(sid, term.starts_on, to),
+    db.prepare(`SELECT m.code, COUNT(*) AS n FROM attendance_marks m JOIN attendance_sessions a ON a.id = m.session_id
+                 WHERE m.student_id = ? AND a.slot > 0 AND a.on_date BETWEEN ? AND ? GROUP BY m.code`).bind(sid, term.starts_on, to),
+    db.prepare(`SELECT COALESCE(sb.code, '') || ' ' || COALESCE(sb.name, '') AS subject, COUNT(*) AS n
+                  FROM attendance_marks m JOIN attendance_sessions a ON a.id = m.session_id
+                  LEFT JOIN timetable_entries t ON t.term_id = ? AND t.classroom_id = a.classroom_id AND t.slot = a.slot AND t.weekday % 7 = CAST(strftime('%w', a.on_date) AS INTEGER)
+                  LEFT JOIN subjects sb ON sb.id = t.subject_id
+                 WHERE m.student_id = ? AND a.slot > 0 AND m.code = 2 AND a.on_date BETWEEN ? AND ? GROUP BY subject ORDER BY n DESC LIMIT 6`).bind(term.id, sid, term.starts_on, to),
+    staff
+      ? db.prepare(`SELECT n.id, n.on_date AS date, n.method, n.detail, n.result, n.created_by AS by, u.display_name AS by_name, n.created_at
+                      FROM student_notes n LEFT JOIN users u ON u.id = n.created_by WHERE n.student_id = ? ORDER BY n.on_date DESC, n.id DESC`).bind(sid)
+      : db.prepare('SELECT 1 WHERE 0'),
+  ]);
+  const H = new Set(hol.results.map((h) => h.d));
+  return json({
+    term, today: to, me: user.id, staff, boss: hasRole(user, 'director', 'registrar', 'discipline'),
+    days: days.results.map((d) => d.d).filter((d) => !H.has(d)),
+    line: line.results, period: per.results, subjects: subj.results, notes: notes.results,
+    methods: ['โทรศัพท์', 'LINE / ข้อความ', 'พบผู้ปกครองที่โรงเรียน', 'เยี่ยมบ้าน', 'พูดคุยกับนักเรียน', 'ส่งต่อครูแนะแนว / ฝ่ายปกครอง', 'อื่น ๆ'],
+  });
+}
+
+export async function addNote(env, req, user, sid) {
+  staffOnly(user);
+  const db = env.DB;
+  need(await canSeeStudent(db, user, sid), 'ไม่มีสิทธิ์ดูข้อมูลนักเรียนคนนี้', 403);
+  const b = await readJson(req);
+  const date = b.date || todayTH();
+  need(isDate(date) && date <= todayTH(), 'วันที่ไม่ถูกต้อง');
+  const detail = String(b.detail || '').trim().slice(0, 2000);
+  need(detail, 'กรุณาเขียนรายละเอียดการติดตาม');
+  const method = String(b.method || 'อื่น ๆ').trim().slice(0, 60);
+  const result = String(b.result || '').trim().slice(0, 500) || null;
+  await db.batch([
+    db.prepare('INSERT INTO student_notes (student_id, on_date, method, detail, result, created_by) VALUES (?, ?, ?, ?, ?, ?)').bind(sid, date, method, detail, result, user.id),
+    db.prepare('INSERT INTO audit_log (user_id, action, entity, entity_id, after) VALUES (?, ?, ?, ?, ?)').bind(user.id, 'note.add', 'students', String(sid), JSON.stringify({ date, method })),
+  ]);
+  return json({ ok: true });
+}
+
+export async function delNote(env, user, id) {
+  staffOnly(user);
+  const db = env.DB;
+  const n = await one(db, 'SELECT id, student_id, created_by FROM student_notes WHERE id = ?', id);
+  need(n, 'ไม่พบบันทึก', 404);
+  need(n.created_by === user.id || hasRole(user, 'director'), 'ลบได้เฉพาะบันทึกของตนเอง', 403);
+  await db.batch([
+    db.prepare('DELETE FROM student_notes WHERE id = ?').bind(id),
+    db.prepare('INSERT INTO audit_log (user_id, action, entity, entity_id) VALUES (?, ?, ?, ?)').bind(user.id, 'note.delete', 'student_notes', String(id)),
+  ]);
+  return json({ ok: true });
 }

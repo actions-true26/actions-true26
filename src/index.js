@@ -31,6 +31,9 @@ const routes = [
   // ระบบรวม (v0.2)
   ['GET', '/api/home', (c) => sc.home(c.env, c.user)],
   ['GET', /^\/api\/students\/(\d+)\/summary$/, (c, m) => sc.studentSummary(c.env, c.user, Number(m[1]))],
+  ['GET', /^\/api\/students\/(\d+)\/detail$/, (c, m) => st.studentDetail(c.env, c.user, Number(m[1]))],
+  ['POST', /^\/api\/students\/(\d+)\/notes$/, (c, m) => st.addNote(c.env, c.req, c.user, Number(m[1]))],
+  ['DELETE', /^\/api\/notes\/(\d+)$/, (c, m) => st.delNote(c.env, c.user, Number(m[1]))],
   ['POST', /^\/api\/students\/(\d+)\/guardian-invite$/, (c, m) => sc.guardianInvite(c.env, c.req, c.user, Number(m[1]))],
   ['GET', '/api/roster', (c) => sc.classroomRoster(c.env, c.url, c.user)],
   ['POST', '/api/student-logins', (c) => sc.createStudentLogins(c.env, c.req, c.user)],
