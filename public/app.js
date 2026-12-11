@@ -1,5 +1,6 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.2.0';
+import { install } from './school.js?v=0.3.0';
+import { install as installCheck } from './check.js?v=0.3.0';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -248,86 +249,6 @@ pages.invite = async (params, token) => {
     location.hash = '#/home';
     await boot();
   });
-};
-
-pages.check = async (params) => {
-  const { classrooms, slots, term } = await GET('/api/classrooms');
-  if (!term) return (app.innerHTML = '<p class="err">ยังไม่มีภาคเรียนปัจจุบัน</p>');
-  const c = Number(params.get('c')) || classrooms.find((x) => x.mine)?.id || classrooms[0]?.id;
-  const s = Number(params.get('s') || 0);
-  const d = params.get('d') || todayTH();
-  app.innerHTML = `
-    <h1>เช็กชื่อ</h1>
-    <div class="card row">
-      <div><label>ห้อง</label><select id="c">${classrooms.map((x) => `<option value="${x.id}" ${x.id === c ? 'selected' : ''}>${esc(x.label)}${x.mine ? ' ★' : ''}</option>`).join('')}</select></div>
-      <div><label>ช่วง</label><select id="s">${slots.map((x) => `<option value="${x.slot}" ${x.slot === s ? 'selected' : ''}>${esc(x.label)} ${esc(x.starts)}</option>`).join('')}</select></div>
-      <div><label>วันที่</label><input id="d" type="date" value="${esc(d)}"></div>
-    </div>
-    <div id="sheet"><p class="muted">กำลังโหลดรายชื่อ…</p></div>`;
-  const go = () => (location.hash = `#/check?c=${$('#c').value}&s=${$('#s').value}&d=${$('#d').value}`);
-  $('#c').onchange = $('#s').onchange = $('#d').onchange = go;
-  if (!c) return ($('#sheet').innerHTML = '<p class="muted">ยังไม่มีห้องเรียน</p>');
-
-  const sh = await GET(`/api/attendance/sheet?classroom_id=${c}&date=${d}&slot=${s}`);
-  const pending = loadQ().filter((o) => o.classroom_id === c && o.date === d && o.slot === s);
-  const marks = new Map(sh.marks.map((m) => [m.student_id, m.code]));
-  const notes = new Map(sh.marks.filter((m) => m.note).map((m) => [m.student_id, m.note]));
-  for (const p of pending) marks.set(p.student_id, p.code); // ที่ยังไม่ส่งถือว่าเป็นค่าล่าสุด
-  const draft = new Map();
-  const codeAs = Object.fromEntries(sh.codes.map((k) => [k.code, k.counts_as]));
-  const box = $('#sheet');
-  box.innerHTML = `
-    ${sh.holiday ? `<p class="pill bad">วันหยุด: ${esc(sh.holiday)}</p>` : ''}
-    ${sh.can_mark ? '' : '<p class="err">ท่านดูได้อย่างเดียว (เช็กเข้าแถวได้เฉพาะครูประจำชั้นหรืองานกิจการนักเรียน)</p>'}
-    <div class="card">
-      <p class="muted small">${sh.students.length} คน · ${sh.session ? `เช็กล่าสุด ${esc(thaiTime(sh.session.taken_at))}` : 'ยังไม่ได้เช็ก'}
-        · ${sh.codes.map((k) => `${esc(k.short)} = ${esc(k.label)}`).join(' · ')}</p>
-      ${sh.students.length ? sh.students.map((st) => `
-        <div class="stu" data-id="${st.id}">
-          <span class="no">${esc(st.number ?? '')}</span>
-          <span class="name">${esc(st.prefix)}${esc(st.first_name)} ${esc(st.last_name)}${notes.get(st.id) ? `<small>${esc(notes.get(st.id))}</small>` : ''}</span>
-          <span class="codes">${sh.codes.map((k) => `<button type="button" data-code="${k.code}" data-as="${k.counts_as}" title="${esc(k.label)}" ${sh.can_mark ? '' : 'disabled'}>${esc(k.short)}</button>`).join('')}</span>
-        </div>`).join('') : '<p class="muted">ห้องนี้ยังไม่มีนักเรียน</p>'}
-    </div>
-    ${sh.can_mark && sh.students.length ? `<div class="savebar"><span class="muted" id="sum"></span><button type="button" class="ghost" id="all">ที่เหลือ = มา</button><button type="button" id="save">บันทึก</button></div>` : ''}`;
-
-  const paint = () => {
-    const counts = { present: 0, absent: 0, late: 0, leave: 0, none: 0 };
-    box.querySelectorAll('.stu').forEach((row) => {
-      const id = Number(row.dataset.id);
-      const code = draft.get(id) ?? marks.get(id);
-      row.querySelectorAll('.codes button').forEach((b) => b.classList.toggle('on', Number(b.dataset.code) === code));
-      counts[code ? codeAs[code] : 'none']++;
-    });
-    const sum = $('#sum');
-    if (sum) sum.textContent = `มา ${counts.present} · ขาด ${counts.absent} · สาย ${counts.late} · ลา ${counts.leave}${counts.none ? ` · ยังไม่เช็ก ${counts.none}` : ''}${draft.size ? ` · แก้ ${draft.size} ยังไม่บันทึก` : ''}`;
-  };
-  box.addEventListener('click', (ev) => {
-    const b = ev.target.closest('.codes button');
-    if (!b) return;
-    draft.set(Number(b.closest('.stu').dataset.id), Number(b.dataset.code));
-    paint();
-  });
-  $('#all') && ($('#all').onclick = () => {
-    const present = sh.codes.find((k) => k.counts_as === 'present')?.code || 1;
-    for (const st of sh.students) if (!draft.has(st.id) && !marks.has(st.id)) draft.set(st.id, present);
-    paint();
-  });
-  $('#save') && ($('#save').onclick = async () => {
-    if (!draft.size) return toast('ยังไม่มีอะไรเปลี่ยน');
-    const q = loadQ();
-    for (const [student_id, code] of draft) {
-      q.push({ op_id: opId(), classroom_id: c, date: d, slot: s, student_id, code });
-      marks.set(student_id, code);
-    }
-    saveQ(q);
-    draft.clear();
-    paint();
-    toast(navigator.onLine ? 'กำลังบันทึก…' : 'บันทึกในเครื่องแล้ว จะส่งเมื่อมีเน็ต');
-    await flushQueue();
-    if (navigator.onLine && !loadQ().length) toast('บันทึกแล้ว');
-  });
-  paint();
 };
 
 pages.report = async (params) => {
@@ -664,6 +585,7 @@ async function logout() {
 }
 
 install({ pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, thaiTime, app, parseCSV, mapRows, normGrade, adminTabs: ADMIN_TABS, logout });
+installCheck({ pages, GET, $, esc, toast, state, todayTH, thaiTime, app, loadQ, saveQ, opId, flushQueue });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 boot().catch((e) => (app.innerHTML = `<div class="card"><p class="err">${esc(e.message)}</p><button onclick="location.reload()">ลองใหม่</button></div>`));
