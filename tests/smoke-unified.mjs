@@ -133,5 +133,21 @@ r = await call('GET', '/api/dashboard', null, teacher); assert.equal(r.status, 4
 r = await call('GET', '/api/dashboard', null, director); ok(r);
 assert.equal(r.data.gate.late, 1); assert.equal(r.data.by_grade[0].students, 3);
 
+
+// ธนาคารความดีแบบใหม่: กระดาน/ค้นหาทุกห้อง/ประวัติ
+r = await call('GET', `/api/good/board?q=${encodeURIComponent('405')}`, null, teacher); ok(r); assert.ok(r.data.students.length >= 1, 'ค้นหาทุกห้อง');
+r = await call('GET', `/api/good/history?from=2000-01-01&to=2100-01-01`, null, teacher); ok(r); assert.ok(r.data.rows.length >= 1);
+
+// หน้าเช็คกักแถว/มาสายแบบใหม่: บันทึกทั้งชุด · ก ไม่เขียนทับ ส · ลบแจ้งผิด
+r = await call('GET', '/api/gate/init', null, gate); ok(r); assert.ok(r.data.students.length >= 3);
+r = await call('POST', '/api/gate/save', { items: [{ student_id: s2.id, mark: 'ก' }, { student_id: s1.id, mark: 'ก' }] }, gate); ok(r);
+assert.equal(r.data.saved, 1, 'คนที่เป็น ส แล้วไม่ถูกเขียนทับเป็น ก'); assert.deepEqual(r.data.skipped, [s1.id]);
+r = await call('GET', '/api/gate/day', null, gate); assert.equal(r.data.map[s2.id], 'ก'); assert.equal(r.data.map[s1.id], 'ส');
+ok(await call('POST', '/api/gate/save', { items: [{ student_id: s2.id, mark: 'ส' }] }, gate));
+r = await call('GET', '/api/gate/day', null, gate); assert.equal(r.data.map[s2.id], 'ส', 'ก → ส ได้');
+ok(await call('POST', '/api/gate/save', { items: [{ student_id: s2.id, mark: '' }] }, gate));
+r = await call('GET', '/api/gate/day', null, gate); assert.equal(r.data.map[s2.id], undefined, 'ลบแจ้งผิดได้');
+r = await call('GET', '/api/gate/summary', null, director); ok(r);
+
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
