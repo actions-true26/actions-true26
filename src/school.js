@@ -2,6 +2,7 @@
 import { all, one, run, audit, currentTerm, getSetting } from './db.js';
 import { hasRole, requireUser, requireRole, createInvite } from './auth.js';
 import { HttpError, json, need, readJson, isDate, todayTH, chunk } from './util.js';
+import { voidWindowOk } from './goodness.js';
 
 const STAFF = (u) => u && u.kind === 'staff';
 const nowHM = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16);
@@ -341,6 +342,7 @@ export async function voidGood(env, user, id) {
   need(g, 'ไม่พบรายการ', 404);
   need(g.given_by === user.id || hasRole(user, 'director', 'goodness_approver'), 'ยกเลิกได้เฉพาะรายการที่ตนเองบันทึก', 403);
   need(g.status !== 'void', 'รายการนี้ถูกยกเลิกแล้ว');
+  need(await voidWindowOk(env.DB, user, id), 'ยกเลิกได้ภายใน 7 วันหลังบันทึก');
   await run(env.DB, "UPDATE good_logs SET status = 'void', reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?", user.id, id);
   await audit(env.DB, user.id, 'good.void', 'good_logs', id, { status: g.status }, { status: 'void' });
   return json({ ok: true });

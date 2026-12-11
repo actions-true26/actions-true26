@@ -1,4 +1,5 @@
 // ActionsTrue26 — Worker หลัก: รับเฉพาะ /api/* ที่เหลือเป็นไฟล์หน้าเว็บใน public/
+import * as gd from './goodness.js';
 import { HttpError, json, scrub } from './util.js';
 import { run, getMeta } from './db.js';
 import * as auth from './auth.js';
@@ -34,6 +35,9 @@ const routes = [
   ['GET', '/api/timetable', (c) => sc.timetable(c.env, c.url, c.user)],
   ['POST', '/api/admin/import/timetable', (c) => sc.importTimetable(c.env, c.req, c.user)],
   ['GET', '/api/good/items', (c) => sc.goodItems(c.env, c.user)],
+  ['GET', '/api/good/board', (c) => gd.board(c.env, c.url, c.user)],
+  ['GET', '/api/good/history', (c) => gd.history(c.env, c.url, c.user)],
+  ['GET', '/api/good/frequent', (c) => gd.frequent(c.env, c.user)],
   ['PUT', '/api/admin/good-items', (c) => sc.putGoodItems(c.env, c.req, c.user)],
   ['POST', '/api/good/give', (c) => sc.giveGood(c.env, c.req, c.user)],
   ['POST', /^\/api\/good\/(\d+)\/void$/, (c, m) => sc.voidGood(c.env, c.user, Number(m[1]))],
