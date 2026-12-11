@@ -22,6 +22,7 @@ const routes = [
   ['GET', '/api/classrooms', (c) => att.classrooms(c.env, c.user)],
   ['GET', '/api/attendance/sheet', (c) => att.sheet(c.env, c.url, c.user)],
   ['POST', '/api/attendance/ops', (c) => att.submitOps(c.env, c.req, c.user)],
+  ['GET', '/api/attendance/week', (c) => att.myWeek(c.env, c.url, c.user)],
   ['GET', '/api/reports/daily', (c) => att.dailyReport(c.env, c.url, c.user)],
   ['POST', '/api/auth/password', (c) => auth.changePassword(c.env, c.req, c.user)],
   // ระบบรวม (v0.2)

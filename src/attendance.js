@@ -1,7 +1,7 @@
 // เช็กชื่อ: ช่วง 0 = เข้าแถว, 1-12 = คาบ  (แทนรหัสเซลล์ j6A1B2 ของระบบเดิม)
 import { all, one, run, audit, currentTerm } from './db.js';
 import { hasRole, requireUser } from './auth.js';
-import { HttpError, json, need, readJson, isDate, todayTH } from './util.js';
+import { HttpError, json, need, readJson, isDate, todayTH, chunk } from './util.js';
 import { listClassrooms } from './admin.js';
 
 async function isHomeroomTeacher(db, userId, classroomId) {
@@ -59,8 +59,21 @@ export async function sheet(env, url, user) {
   const session = await one(env.DB, 'SELECT id, taken_by, taken_at FROM attendance_sessions WHERE classroom_id = ? AND on_date = ? AND slot = ?', classroomId, date, slot);
   const marks = session ? await all(env.DB, 'SELECT student_id, code, note FROM attendance_marks WHERE session_id = ?', session.id) : [];
   const holiday = await one(env.DB, 'SELECT label FROM holidays WHERE term_id = ? AND on_date = ?', room.term_id, date);
-  const codes = await all(env.DB, 'SELECT code, label, short, counts_as FROM attendance_codes WHERE enabled = 1 ORDER BY code');
+  const codes = await all(env.DB, 'SELECT code, label, short, counts_as, enabled FROM attendance_codes ORDER BY code');
+  const weekday = new Date(date + 'T00:00:00Z').getUTCDay() || 7;
+  const info = slot === 0
+    ? { subject: 'เข้าแถว', teacher: (await all(env.DB, 'SELECT u.display_name FROM classroom_teachers ct JOIN users u ON u.id = ct.user_id WHERE ct.classroom_id = ?', classroomId)).map((r) => r.display_name).join(', ') }
+    : await one(
+        env.DB,
+        `SELECT s.code || ' ' || s.name AS subject, u.display_name AS teacher FROM timetable_entries t
+           LEFT JOIN subjects s ON s.id = t.subject_id LEFT JOIN users u ON u.id = t.teacher_id
+          WHERE t.term_id = ? AND t.classroom_id = ? AND t.weekday = ? AND t.slot = ? LIMIT 1`,
+        room.term_id, classroomId, weekday, slot,
+      );
+  const slotRow = await one(env.DB, 'SELECT label, starts, ends FROM period_slots WHERE term_id = ? AND slot = ?', room.term_id, slot);
   return json({
+    info: info || null,
+    slot_info: slotRow || null,
     classroom: { id: room.id, label: room.label },
     date,
     slot,
@@ -74,62 +87,114 @@ export async function sheet(env, url, user) {
 }
 
 // รับชุดการเช็กชื่อ (ส่งซ้ำได้ ไม่ซ้อน): ops = [{op_id, classroom_id, date, slot, student_id, code, note}]
+// ทำงานเป็นชุด: จำนวนคำสั่งฐานข้อมูลคงที่ต่อห้อง/คาบ ไม่โตตามจำนวนนักเรียน (กันชนเพดานคำสั่งต่อคำขอของ Workers)
 export async function submitOps(env, request, user) {
   requireUser(user);
+  const db = env.DB;
   const { ops } = await readJson(request);
   need(Array.isArray(ops) && ops.length <= 500, 'ส่งได้ครั้งละไม่เกิน 500 รายการ');
-  const codes = new Set((await all(env.DB, 'SELECT code FROM attendance_codes WHERE enabled = 1')).map((c) => c.code));
-  const allowed = new Map();
-  const sessions = new Map();
-  const touched = new Map();
-  const results = [];
+  const codes = new Set((await all(db, 'SELECT code FROM attendance_codes WHERE enabled = 1')).map((c) => c.code));
+  const results = new Map();
+  const fail = (op, msg) => results.set(op.op_id, { op_id: op.op_id, status: 'error', error: msg });
 
+  // 1) ตรวจรูปแบบ + ตัดรายการซ้ำในชุดเดียวกัน
+  const seen = new Set();
+  let list = [];
   for (const op of ops) {
-    const key = `${op.classroom_id}|${op.date}|${op.slot}`;
-    try {
-      need(typeof op.op_id === 'string' && op.op_id.length >= 8 && op.op_id.length <= 64, 'op_id ไม่ถูกต้อง');
-      need(isDate(op.date) && Number.isInteger(op.slot) && op.slot >= 0 && op.slot <= 12, 'วันหรือคาบไม่ถูกต้อง');
-      need(codes.has(Number(op.code)), 'สถานะไม่ถูกต้อง');
-      if (!allowed.has(key)) allowed.set(key, await canMark(env.DB, user, Number(op.classroom_id), op.slot));
-      if (!allowed.get(key)) throw new HttpError(403, 'ไม่มีสิทธิ์เช็กชื่อห้อง/คาบนี้');
+    if (!op || typeof op.op_id !== 'string' || op.op_id.length < 8 || op.op_id.length > 64) { results.set(String(op?.op_id), { op_id: op?.op_id, status: 'error', error: 'op_id ไม่ถูกต้อง' }); continue; }
+    if (seen.has(op.op_id)) continue;
+    seen.add(op.op_id);
+    op.classroom_id = Number(op.classroom_id); op.student_id = Number(op.student_id); op.code = Number(op.code);
+    if (!isDate(op.date) || !Number.isInteger(op.slot) || op.slot < 0 || op.slot > 12) { fail(op, 'วันหรือคาบไม่ถูกต้อง'); continue; }
+    if (!codes.has(op.code)) { fail(op, 'สถานะไม่ถูกต้อง'); continue; }
+    list.push(op);
+  }
 
-      const enrolled = await one(env.DB, 'SELECT 1 FROM enrollments WHERE student_id = ? AND classroom_id = ?', op.student_id, op.classroom_id);
-      need(enrolled, 'นักเรียนไม่อยู่ในห้องนี้');
-      const fresh = await run(env.DB, 'INSERT OR IGNORE INTO applied_ops (op_id) VALUES (?)', op.op_id);
-      if (!fresh.meta.changes) {
-        results.push({ op_id: op.op_id, status: 'duplicate' });
-        continue;
-      }
+  // 2) สิทธิ์ (ต่อห้อง/คาบ) + นักเรียนอยู่ในห้อง (ต่อห้อง)
+  const allowed = new Map();
+  const roster = new Map();
+  for (const op of list) {
+    const k = `${op.classroom_id}|${op.slot}`;
+    if (!allowed.has(k)) allowed.set(k, await canMark(db, user, op.classroom_id, op.slot));
+    if (!roster.has(op.classroom_id)) roster.set(op.classroom_id, new Set((await all(db, 'SELECT student_id FROM enrollments WHERE classroom_id = ?', op.classroom_id)).map((r) => r.student_id)));
+  }
+  list = list.filter((op) => {
+    if (!allowed.get(`${op.classroom_id}|${op.slot}`)) return fail(op, 'ไม่มีสิทธิ์เช็กชื่อห้อง/คาบนี้'), false;
+    if (!roster.get(op.classroom_id).has(op.student_id)) return fail(op, 'นักเรียนไม่อยู่ในห้องนี้'), false;
+    return true;
+  });
 
-      if (!sessions.has(key)) {
-        await run(
-          env.DB,
-          'INSERT OR IGNORE INTO attendance_sessions (classroom_id, on_date, slot, taken_by) VALUES (?, ?, ?, ?)',
-          op.classroom_id, op.date, op.slot, user.id,
-        );
-        const s = await one(env.DB, 'SELECT id FROM attendance_sessions WHERE classroom_id = ? AND on_date = ? AND slot = ?', op.classroom_id, op.date, op.slot);
-        sessions.set(key, s.id);
-      }
-      await run(
-        env.DB,
+  // 3) รายการที่เคยรับแล้ว
+  const done = new Set();
+  for (const part of chunk(list, 90)) {
+    const rows = await all(db, `SELECT op_id FROM applied_ops WHERE op_id IN (${part.map(() => '?').join(',')})`, ...part.map((o) => o.op_id));
+    rows.forEach((r) => done.add(r.op_id));
+  }
+  for (const op of list) if (done.has(op.op_id)) results.set(op.op_id, { op_id: op.op_id, status: 'duplicate' });
+  list = list.filter((op) => !done.has(op.op_id));
+
+  // 4) รอบเช็ก (ห้อง/วัน/คาบ)
+  const keys = [...new Map(list.map((op) => [`${op.classroom_id}|${op.date}|${op.slot}`, op])).values()];
+  const sessions = new Map();
+  if (keys.length) {
+    await db.batch(keys.map((op) => db.prepare('INSERT OR IGNORE INTO attendance_sessions (classroom_id, on_date, slot, taken_by) VALUES (?, ?, ?, ?)').bind(op.classroom_id, op.date, op.slot, user.id)));
+    const got = await db.batch(keys.map((op) => db.prepare('SELECT id FROM attendance_sessions WHERE classroom_id = ? AND on_date = ? AND slot = ?').bind(op.classroom_id, op.date, op.slot)));
+    keys.forEach((op, i) => sessions.set(`${op.classroom_id}|${op.date}|${op.slot}`, got[i].results[0].id));
+  }
+
+  // 5) บันทึกทั้งชุด
+  const touched = new Map();
+  const stmts = [];
+  for (const op of list) {
+    const sid = sessions.get(`${op.classroom_id}|${op.date}|${op.slot}`);
+    stmts.push(db.prepare('INSERT OR IGNORE INTO applied_ops (op_id) VALUES (?)').bind(op.op_id));
+    stmts.push(
+      db.prepare(
         `INSERT INTO attendance_marks (session_id, student_id, code, note, marked_by, client_op_id) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(session_id, student_id) DO UPDATE SET code = excluded.code, note = excluded.note,
            marked_by = excluded.marked_by, marked_at = datetime('now'), client_op_id = excluded.client_op_id`,
-        sessions.get(key), op.student_id, Number(op.code), op.note ? String(op.note).slice(0, 200) : null, user.id, op.op_id,
-      );
-      touched.set(sessions.get(key), (touched.get(sessions.get(key)) || 0) + 1);
-      results.push({ op_id: op.op_id, status: 'ok' });
-    } catch (e) {
-      results.push({ op_id: op.op_id, status: 'error', error: e.message });
-    }
+      ).bind(sid, op.student_id, op.code, op.note ? String(op.note).slice(0, 200) : null, user.id, op.op_id),
+    );
+    touched.set(sid, (touched.get(sid) || 0) + 1);
+    results.set(op.op_id, { op_id: op.op_id, status: 'ok' });
   }
   // บันทึกการแก้ 1 แถวต่อ 1 รอบเช็ก (ไม่บันทึกทีละคน)
-  for (const [sessionId, n] of touched) {
-    await run(env.DB, "UPDATE attendance_sessions SET taken_by = ?, taken_at = datetime('now') WHERE id = ?", user.id, sessionId);
-    await audit(env.DB, user.id, 'attendance.mark', 'attendance_sessions', sessionId, undefined, { count: n });
+  for (const [sid, n] of touched) {
+    stmts.push(db.prepare("UPDATE attendance_sessions SET taken_by = ?, taken_at = datetime('now') WHERE id = ?").bind(user.id, sid));
+    stmts.push(db.prepare('INSERT INTO audit_log (user_id, action, entity, entity_id, after) VALUES (?, ?, ?, ?, ?)').bind(user.id, 'attendance.mark', 'attendance_sessions', String(sid), JSON.stringify({ count: n })));
   }
-  await run(env.DB, "DELETE FROM applied_ops WHERE applied_at < datetime('now', '-30 days')");
-  return json({ results });
+  for (const part of chunk(stmts, 200)) await db.batch(part);
+  if (touched.size) await run(db, "DELETE FROM applied_ops WHERE applied_at < datetime('now', '-30 days')");
+  return json({ results: ops.map((op) => results.get(op?.op_id) || results.get(String(op?.op_id)) || { op_id: op?.op_id, status: 'duplicate' }) });
+}
+
+// ตารางของฉันรายสัปดาห์ + สถานะเช็กแล้ว/ยัง (แบบหน้าตารางสอนในหน้าเช็กชื่อของระบบเดิม)
+export async function myWeek(env, url, user) {
+  requireUser(user);
+  const db = env.DB;
+  const term = await currentTerm(db);
+  if (!term) return json({ term: null, days: [], entries: [] });
+  const base = url.searchParams.get('date') || todayTH();
+  need(isDate(base), 'วันที่ไม่ถูกต้อง');
+  const d0 = new Date(base + 'T00:00:00Z');
+  const dow = d0.getUTCDay() || 7;
+  const days = [];
+  for (let i = 1; i <= 5; i++) days.push(new Date(d0.getTime() + (i - dow) * 86400e3).toISOString().slice(0, 10));
+  const slots = await all(db, 'SELECT slot, label, starts, ends FROM period_slots WHERE term_id = ? ORDER BY slot', term.id);
+  const lineup = await all(db, 'SELECT c.id AS classroom_id, c.label FROM classroom_teachers ct JOIN classrooms c ON c.id = ct.classroom_id WHERE ct.user_id = ? AND c.term_id = ?', user.id, term.id);
+  const tt = await all(
+    db,
+    `SELECT t.weekday, t.slot, t.classroom_id, c.label, s.code AS subject_code, s.name AS subject_name
+       FROM timetable_entries t JOIN classrooms c ON c.id = t.classroom_id LEFT JOIN subjects s ON s.id = t.subject_id
+      WHERE t.term_id = ? AND t.teacher_id = ? ORDER BY t.weekday, t.slot`,
+    term.id, user.id,
+  );
+  const rooms = [...new Set([...lineup.map((r) => r.classroom_id), ...tt.map((r) => r.classroom_id)])];
+  const taken = rooms.length
+    ? await all(db, `SELECT classroom_id, on_date, slot FROM attendance_sessions WHERE on_date BETWEEN ? AND ? AND classroom_id IN (${rooms.map(() => '?').join(',')})`, days[0], days[4], ...rooms)
+    : [];
+  const holidays = await all(db, 'SELECT on_date, label FROM holidays WHERE term_id = ? AND on_date BETWEEN ? AND ?', term.id, days[0], days[4]);
+  return json({ term, today: todayTH(), days, slots, lineup, entries: tt, taken: taken.map((t) => `${t.classroom_id}|${t.on_date}|${t.slot}`), holidays });
 }
 
 // สรุปรายวันของโรงเรียน (เข้าแถว หรือคาบที่เลือก)
