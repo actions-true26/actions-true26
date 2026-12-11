@@ -36,7 +36,7 @@ const I = {
 const ic = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
 
 export function install(x) {
-  const { pages, GET, $, esc, toast, state, todayTH, thaiTime, app, loadQ, saveQ, opId, flushQueue } = x;
+  const { pages, GET, $, esc, toast, state, todayTH, thaiTime, app, loadQ, saveQ, opId, flushQueue, xbar } = x;
   const sheet = (html) => {
     const bg = document.createElement('div');
     bg.className = 'sheet-bg';
@@ -402,9 +402,9 @@ export function install(x) {
           ${Object.entries(by).map(([k, arr]) => `<p class="small"><b>${esc(label[k])}</b> ${arr.map((st) => `${esc(st.number ?? '')}. ${esc(noPrefix(st.first_name + ' ' + st.last_name))}`).join(' · ')}</p>`).join('') || '<p class="small">มาครบทุกคน 🎉</p>'}
           <p class="tiny muted">ผู้บันทึก ${esc(state.me?.user.display_name || '')}</p>
         </div>
-        <div class="actions"><button type="button" class="ghost" data-close>ปิด</button><button type="button" class="ghost" id="ckPrint">พิมพ์</button><button type="button" id="ckCopy">คัดลอกข้อความ</button></div>`);
+        ${xbar('.sheet .ck-slip', `รายงานการเข้าเรียน ${room.label} ${d}`)}
+        <div class="actions"><button type="button" class="ghost" data-close>ปิด</button><button type="button" id="ckCopy">คัดลอกข้อความ</button></div>`);
       bg.querySelector('#ckCopy').onclick = async () => { try { await navigator.clipboard.writeText(text); toast('คัดลอกแล้ว ส่งต่อทางไลน์ได้เลย'); } catch { toast('คัดลอกไม่ได้ในเครื่องนี้'); } };
-      bg.querySelector('#ckPrint').onclick = () => print();
     });
     leaveGuard = () => { draftSave(); };
     addEventListener('hashchange', leaveGuard, { once: true });

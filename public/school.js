@@ -31,7 +31,7 @@ const nowHM = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16
 const weekdayOf = (d) => ((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1;
 
 export function install(x) {
-  const { pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, thaiTime, app } = x;
+  const { pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, thaiTime, app, xbar } = x;
   const avatar = (name, url, cls = '') => `<span class="avatar ${cls}">${url ? `<img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(name))}</span>`;
   const roles = () => state.me?.user.roles || [];
   const has = (...r) => roles().includes('admin') || r.some((k) => roles().includes(k));
@@ -134,7 +134,7 @@ export function install(x) {
         <p class="small">ความดี <b class="ok">+${d.goodness.plus}</b> · หัก <b class="err">${d.goodness.minus}</b> · สุทธิ <b>${d.goodness.net}</b></p>
         ${d.goodness.logs.length ? `<ul class="list">${d.goodness.logs.slice(0, tab === 'good' ? 50 : 6).map((g) => `<li><span class="grow"><b>${esc(g.label)}</b>${g.status === 'pending' ? ' <span class="pill warn">รออนุมัติ</span>' : ''}<br><span class="tiny muted">${esc(thaiDate(g.on_date))}${g.given_by ? ' · ' + esc(g.given_by) : ''}${g.note ? ' · ' + esc(g.note) : ''}</span></span>${pts(g.points)}</li>`).join('')}</ul>` : '<p class="muted small">ยังไม่มีรายการ</p>'}</div>` : ''}
       ${tab === 'gate' ? `<div class="card"><h3>มาสาย / กักแถว</h3>${d.gate.recent.length ? `<ul class="list">${d.gate.recent.map((g) => `<li><span class="grow">${esc(thaiDate(g.on_date))} · ${esc(g.at_time)}</span><span class="pill ${g.kind === 'late' ? 'warn' : 'bad'}">${g.kind === 'late' ? 'มาสาย' : 'กักแถว'}</span></li>`).join('')}</ul>` : '<p class="ok small">ไม่มีประวัติมาสาย</p>'}</div>` : ''}
-      <div class="actions noprint"><button class="ghost" onclick="print()">พิมพ์</button></div>`;
+      ${xbar('#app', 'ข้อมูลนักเรียน ' + s.name)}`;
   };
 
   // ค้นหานักเรียน (ครู) → หน้าข้อมูลรายคน
@@ -177,7 +177,7 @@ export function install(x) {
       <h2 class="noprint">รายวัน</h2>
       <div class="tabs noprint">${days.map((w) => `<a href="#/timetable?${c ? 'c=' + c : 't=' + (t || 'me')}&d=${w}" class="${w === sel ? 'on' : ''}">${DAY_SHORT[w]}${w === today ? ' (วันนี้)' : ''}</a>`).join('')}</div>
       <div class="daylist noprint">${slots.map((s) => `<div class="slot"><div class="tm">คาบ ${s.slot}<br>${esc(s.starts)}</div>${cellHtml(at.get(sel + '|' + s.slot), sel === today && s.slot === nowSlot)}</div>`).join('')}</div>`}
-      <div class="actions noprint"><button class="ghost" onclick="print()">พิมพ์ตาราง</button></div>`;
+      ${xbar('#app', d.title)}`;
     $('#pick') && ($('#pick').onchange = () => { const [k, v] = $('#pick').value.split(':'); location.hash = `#/timetable?${k}=${v}`; });
   };
 
@@ -332,7 +332,7 @@ export function install(x) {
       $('#pw').innerHTML = `<p class="ok">สร้างแล้ว ${res.created.length} คน (จดหรือพิมพ์ไว้ ปิดหน้านี้แล้วจะไม่แสดงอีก)</p>
         <div class="scroll"><table><thead><tr><th>เลขที่</th><th>ชื่อ</th><th>เข้าระบบด้วย</th><th>รหัสผ่านเริ่มต้น</th></tr></thead><tbody>
         ${res.created.map((x) => `<tr><td>${esc(x.number ?? '')}</td><td>${esc(x.name)}</td><td><b>${esc(x.student_code)}</b></td><td><code style="font-size:16px">${esc(x.password)}</code></td></tr>`).join('')}</tbody></table></div>
-        <div class="actions"><button onclick="print()">พิมพ์</button></div>`;
+        ${xbar('#pw', 'บัญชีนักเรียน')}`;
     };
     $('#mk').onclick = mk(false);
     $('#reset').onclick = mk(true);
@@ -376,7 +376,8 @@ export function install(x) {
         <div class="card"><h3>มาเข้าแถว 14 วันล่าสุด</h3>${spark}<p class="tiny muted">เขียว ≥ 90% · เหลือง ≥ 80% · แดง &lt; 80%</p></div>
         <div class="card"><h3>ห้องความดีสูงสุด (ภาคเรียนนี้)</h3>${d.top_rooms.length ? `<ul class="list">${d.top_rooms.map((t, i) => `<li><span class="grow">${i + 1}. ${esc(t.label)}</span>${pts(t.net)}</li>`).join('')}</ul>` : '<p class="muted small">ยังไม่มีข้อมูล</p>'}</div>
       </div>
-      <div class="card"><h3>นักเรียนที่ควรติดตาม (ขาดเข้าแถว 3 ครั้งขึ้นไปใน 30 วัน)</h3>${d.watch.length ? `<ul class="list">${d.watch.map((w) => `<li><span class="grow"><a href="#/student/${w.id}">${esc(w.name)}</a> <span class="muted small">${esc(w.classroom || '')}</span></span><span class="pill bad">ขาด ${w.absent}</span></li>`).join('')}</ul>` : '<p class="ok small">ไม่มี</p>'}</div>`;
+      <div class="card"><h3>นักเรียนที่ควรติดตาม (ขาดเข้าแถว 3 ครั้งขึ้นไปใน 30 วัน)</h3>${d.watch.length ? `<ul class="list">${d.watch.map((w) => `<li><span class="grow"><a href="#/student/${w.id}">${esc(w.name)}</a> <span class="muted small">${esc(w.classroom || '')}</span></span><span class="pill bad">ขาด ${w.absent}</span></li>`).join('')}</ul>` : '<p class="ok small">ไม่มี</p>'}</div>
+      ${xbar('#app', 'ภาพรวมโรงเรียน ' + date)}`;
     $('#d').onchange = () => (location.hash = `#/dashboard?d=${$('#d').value}`);
     void maxW;
   };
@@ -408,9 +409,7 @@ export function install(x) {
     el.innerHTML = `<div class="card"><h2 style="margin-top:0">นำเข้าตารางสอน</h2>
       <p class="muted small">ไฟล์ CSV หัวตาราง: <b>ครู, วัน, คาบ, ห้อง, รหัสวิชา, ชื่อวิชา, สถานที่</b><br>
       ครู = รหัสครู (เช่น T001) หรืออีเมล หรือชื่อ-สกุล · วัน = จันทร์–ศุกร์ หรือ 1–5 · ห้อง = ม.4/2 · สถานที่เว้นว่างได้</p>
-      <pre class="box">ครู,วัน,คาบ,ห้อง,รหัสวิชา,ชื่อวิชา,สถานที่
-T001,จันทร์,1,ม.4/2,ค31101,คณิตศาสตร์,
-T001,พุธ,3,ม.4/2,ค31101,คณิตศาสตร์,ห้องคอม 2</pre>
+      ${x.templateBox('timetable')}
       <label><input type="checkbox" id="rep" checked> แทนที่ตารางเดิมของภาคเรียนนี้ทั้งหมด</label>
       <input type="file" id="f" accept=".csv,text/csv"><div id="o"></div></div>`;
     $('#f').onchange = async (ev) => {

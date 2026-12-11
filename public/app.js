@@ -1,6 +1,8 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.1';
-import { install as installCheck } from './check.js?v=0.3.1';
+import { install } from './school.js?v=0.3.2';
+import { install as installCheck } from './check.js?v=0.3.2';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.2';
+import { install as installGood } from './good.js?v=0.3.2';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -257,7 +259,7 @@ pages.report = async (params) => {
   const { slots } = await GET('/api/classrooms');
   const r = await GET(`/api/reports/daily?date=${d}&slot=${s}`);
   const tot = r.rows.reduce((a, x) => ({ total: a.total + x.total, present: a.present + (x.present || 0), absent: a.absent + (x.absent || 0), late: a.late + (x.late || 0), leave: a.leave + (x.leave || 0), done: a.done + (x.session_id ? 1 : 0) }), { total: 0, present: 0, absent: 0, late: 0, leave: 0, done: 0 });
-  app.innerHTML = `
+  app.innerHTML = `<div id="rpt">
     <h1>สรุปการเช็กชื่อ</h1>
     <div class="card row">
       <div><label>วันที่</label><input id="d" type="date" value="${esc(d)}"></div>
@@ -270,7 +272,8 @@ pages.report = async (params) => {
         <td><a href="#/check?c=${x.id}&s=${s}&d=${d}">${esc(x.label)}</a></td><td class="num">${x.total}</td>
         ${x.session_id ? `<td class="num">${x.present}</td><td class="num">${x.absent}</td><td class="num">${x.late}</td><td class="num">${x.leave}</td><td class="small">${esc(x.taken_by)}<br><span class="muted">${esc(thaiTime(x.taken_at))}</span></td>`
           : '<td colspan="5"><span class="pill bad">ยังไม่เช็ก</span></td>'}</tr>`).join('')}</tbody>
-    </table></div>`;
+    </table></div></div>
+    ${xbar('#rpt', `สรุปการเช็กชื่อ ${d}`)}`;
   $('#d').onchange = $('#s').onchange = () => (location.hash = `#/report?d=${$('#d').value}&s=${$('#s').value}`);
 };
 
@@ -377,10 +380,12 @@ async function importPanels(el) {
   el.innerHTML = `
     <div class="card"><h2 style="margin-top:0">นักเรียน</h2>
       <p class="muted small">ไฟล์ CSV (ใน Excel: บันทึกเป็น → CSV UTF-8) หัวตาราง: <b>เลขประจำตัว, คำนำหน้า, ชื่อ, นามสกุล, เพศ, ชั้น, ห้อง, เลขที่</b> หรือใช้คอลัมน์ <b>ชั้น/ห้อง</b> แบบ ม.4/2 ไฟล์จาก DMC ใช้ได้ถ้ามีหัวตารางเหล่านี้</p>
+      ${templateBox('students')}
       <input type="file" id="sf" accept=".csv,text/csv">
       <div id="so"></div></div>
     <div class="card"><h2 style="margin-top:0">ครูและบุคลากร</h2>
       <p class="muted small">หัวตาราง: <b>ชื่อ-สกุล, อีเมล, รหัสครู, ครูประจำชั้น, ตำแหน่ง, กลุ่มสาระ, โทร, บทบาท</b> (เฉพาะ 2 คอลัมน์แรกที่จำเป็น · ครูประจำชั้นเช่น ม.4/2 · บทบาทเช่น "ผู้บริหาร", "ตารางสอน", "ทะเบียน", "กิจการนักเรียน", "เช็คสาย") ระบบจะสร้างลิงก์เชิญให้ส่งต่อครูแต่ละคน ครูเข้าระบบด้วยอีเมลหรือรหัสครูก็ได้</p>
+      ${templateBox('staff')}
       <input type="file" id="tf" accept=".csv,text/csv">
       <div id="to"></div></div>`;
   $('#sf').onchange = async (ev) => {
@@ -584,8 +589,11 @@ async function logout() {
   boot();
 }
 
-install({ pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, thaiTime, app, parseCSV, mapRows, normGrade, adminTabs: ADMIN_TABS, logout });
-installCheck({ pages, GET, $, esc, toast, state, todayTH, thaiTime, app, loadQ, saveQ, opId, flushQueue });
+install({ pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, thaiTime, app, parseCSV, mapRows, normGrade, adminTabs: ADMIN_TABS, logout, xbar, templateBox });
+installCheck({ pages, GET, $, esc, toast, state, todayTH, thaiTime, app, loadQ, saveQ, opId, flushQueue, xbar });
+installGood({ pages, api, GET, $, esc, toast, state, todayTH, app, xbar });
+installExport(toast);
+installTemplates();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 boot().catch((e) => (app.innerHTML = `<div class="card"><p class="err">${esc(e.message)}</p><button onclick="location.reload()">ลองใหม่</button></div>`));
