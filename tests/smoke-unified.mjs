@@ -158,6 +158,13 @@ r = await call('GET', '/api/stats/teachers', null, teacher); assert.equal(r.stat
 r = await call('GET', '/api/stats/teachers', null, director); ok(r);
 r = await call('GET', '/api/stats/ms', null, teacher); ok(r);
 r = await call('GET', '/api/stats/mine', null, teacher); ok(r); assert.ok(Array.isArray(r.data.homerooms));
+// หน้ารายละเอียดนักเรียน + บันทึกการติดตาม
+r = await call('GET', `/api/students/${s1.id}/detail`, null, teacher); ok(r); assert.ok(Array.isArray(r.data.days));
+ok(await call('POST', `/api/students/${s1.id}/notes`, { method: 'โทรศัพท์', detail: 'โทรคุยกับผู้ปกครอง' }, teacher));
+r = await call('GET', `/api/students/${s1.id}/detail`, null, teacher); assert.equal(r.data.notes.length, 1);
+const nid = r.data.notes[0].id;
+r = await call('DELETE', `/api/notes/${nid}`, null, gate); assert.equal(r.status, 403, 'ลบได้เฉพาะของตนเอง');
+ok(await call('DELETE', `/api/notes/${nid}`, null, teacher));
 
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
