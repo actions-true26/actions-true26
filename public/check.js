@@ -46,8 +46,16 @@ export function install(x) {
     return bg;
   };
   let view = (() => { try { return localStorage.getItem('ck_view') || 'grid'; } catch { return 'grid'; } })();
-  let weekOpen = false;
+  let weekOpen = (() => { try { return localStorage.getItem('ck_week') !== '0'; } catch { return true; } })();
+  const setWeek = (v) => { weekOpen = v; try { localStorage.setItem('ck_week', v ? '1' : '0'); } catch {} };
   let leaveGuard = null;
+  // เลื่อนจอแบบระบบเดิม: เลือกคาบในตาราง → เลื่อนลงไปที่รายชื่อ · บันทึกเสร็จ → เลื่อนขึ้นไปที่ตารางสอนเพื่อเช็คคาบต่อไป
+  let scrollTo_ = '';
+  const scrollToEl = (el) => {
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + scrollY - ((document.querySelector('.top')?.offsetHeight || 56) + 8);
+    scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  };
 
   pages.check = async (params) => {
     if (leaveGuard) { removeEventListener('hashchange', leaveGuard); leaveGuard = null; }
@@ -56,13 +64,20 @@ export function install(x) {
     const d = params.get('d') || todayTH();
     let c = Number(params.get('c')) || 0;
     let s = params.has('s') ? Number(params.get('s')) : null;
-    // ไม่ได้ระบุห้อง: เลือกคาบที่กำลังสอนตอนนี้ → ไม่งั้นเข้าแถวห้องประจำชั้น
+    // ไม่ได้ระบุห้อง: ผูกกับตารางสอนของตัวเองเหมือนระบบเดิม
+    // คาบที่กำลังสอน → ก่อนเข้าแถวจบ = เข้าแถวห้องประจำชั้น → คาบสอนถัดไปของวันนี้ → คาบสอนล่าสุดของวันนี้ → เข้าแถวห้องประจำชั้น
+    let auto = '';
     if (!c) {
-      const now = nowHM();
-      const cur = slots.find((x) => x.slot > 0 && x.starts <= now && now < x.ends);
-      const teach = cur && wk.entries.find((e) => e.weekday === weekdayOf(d) && e.slot === cur.slot);
-      if (teach) { c = teach.classroom_id; s = teach.slot; }
-      else if (wk.lineup[0]) { c = wk.lineup[0].classroom_id; s = 0; }
+      const now = d === todayTH() ? nowHM() : '00:00';
+      const end = (sl) => slots.find((x) => x.slot === sl)?.ends || '99';
+      const start = (sl) => slots.find((x) => x.slot === sl)?.starts || '99';
+      const mineToday = wk.entries.filter((e) => e.weekday === weekdayOf(d)).sort((a, b) => a.slot - b.slot);
+      const cur = mineToday.find((e) => start(e.slot) <= now && now < end(e.slot));
+      const next = mineToday.find((e) => start(e.slot) > now);
+      const last = [...mineToday].reverse().find((e) => end(e.slot) <= now);
+      const pick = cur || (wk.lineup[0] && now < end(0) ? null : next || last);
+      if (pick) { c = pick.classroom_id; s = pick.slot; auto = cur ? 'คาบที่กำลังสอน' : pick === next ? 'คาบสอนถัดไปของท่าน' : 'คาบสอนล่าสุดของวันนี้'; }
+      else if (wk.lineup[0]) { c = wk.lineup[0].classroom_id; s = 0; auto = 'เข้าแถวห้องประจำชั้น'; }
     }
     if (s == null) s = 0;
     const room = classrooms.find((r) => r.id === c);
@@ -81,16 +96,19 @@ export function install(x) {
           </div>
           <div class="ck-h2"><span>${ic('book')} วิชา: <b id="ckSubj">-</b></span><span>${ic('tie')} ผู้สอน: <b id="ckTeacher">-</b></span></div>
         </section>
-        <section class="ck-week" id="ckWeek" ${weekOpen ? '' : 'hidden'}></section>
+        <section class="ck-week" id="ckWeek" hidden></section>
         <div id="ckBody">${room ? '<p class="muted ck-load">กำลังโหลดรายชื่อ…</p>' : `
-          <div class="ck-empty">${ic('search')}<p>กดไอคอนแว่นขยาย หรือ ตารางสอน เพื่อเลือกห้องเรียน</p></div>`}</div>
+          <div class="ck-empty">${ic('search')}<p>${wk.entries.length ? 'วันนี้ไม่มีคาบสอนของท่าน — แตะช่องในตารางสอนด้านบน หรือกดแว่นขยายเพื่อเลือกห้อง' : 'กดไอคอนแว่นขยาย หรือ ตารางสอน เพื่อเลือกห้องเรียน'}</p></div>`}</div>
       </div>`;
 
     const openPicker = () => picker({ classrooms, slots, wk, d, c, s });
     $('#ckPick').onclick = $('#ckPick2').onclick = openPicker;
-    $('#ckWeekBtn').onclick = () => { weekOpen = !weekOpen; $('#ckWeek').hidden = !weekOpen; if (weekOpen) renderWeek(wk, d, c, s); };
-    if (weekOpen) renderWeek(wk, d, c, s);
-    const slotRow = slots.find((x) => x.slot === s);
+    const hasMine = wk.entries.length || wk.lineup.length;
+    const showWeek = weekOpen && hasMine;
+    $('#ckWeek').hidden = !showWeek;
+    $('#ckWeekBtn').onclick = () => { setWeek($('#ckWeek').hidden); $('#ckWeek').hidden = !weekOpen; if (weekOpen) renderWeek(wk, d, c, s); };
+    if (showWeek) renderWeek(wk, d, c, s);
+    const slotRow = room ? slots.find((x) => x.slot === s) : null;
     $('#ckSlot').textContent = slotRow ? `${slotRow.slot === 0 ? 'เข้าแถว' : `คาบ ${slotRow.slot}`} (${slotRow.starts}-${slotRow.ends})` : '-';
     if (!room) { if (!wk.lineup.length && !wk.entries.length) openPicker(); return; }
 
@@ -133,6 +151,7 @@ export function install(x) {
         <div class="ck-bar"><i id="ckBar"></i></div>
       </section>
       ${sh.can_mark ? '' : '<p class="ck-note warn">ดูได้อย่างเดียว — เข้าแถวเช็คได้เฉพาะครูประจำชั้น/งานกิจการนักเรียน คาบเรียนเช็คได้เฉพาะครู</p>'}
+      ${auto ? `<p class="ck-note">เปิดให้อัตโนมัติจากตารางสอน: ${esc(auto)} · แตะช่องในตารางสอนเพื่อเปลี่ยนคาบ</p>` : ''}
       ${sh.session ? `<p class="ck-note">บันทึกล่าสุด ${esc(thaiTime(sh.session.taken_at))}</p>` : ''}
       <div class="ck-tools">
         <div class="ck-seg"><button type="button" id="ckUndo" title="ย้อนกลับ" aria-label="ย้อนกลับ">${ic('undo')}</button><button type="button" id="ckRedo" title="ทำซ้ำ" aria-label="ทำซ้ำ">${ic('redo')}</button></div>
@@ -218,42 +237,153 @@ export function install(x) {
       paint();
     }));
 
-    // บันทึก (+ คาบต่อเนื่องของห้องเดียวกันในวันเดียวกัน แบบระบบเดิม)
-    const commit = async (slotList) => {
-      const changed = sh.students.filter((st) => work.get(st.id) && work.get(st.id) !== saved.get(st.id) && saved.get(st.id) !== 7);
-      const q = loadQ();
-      for (const sl of slotList) {
-        const rows = sl === s ? changed : sh.students.filter((st) => work.get(st.id) && work.get(st.id) !== 7);
-        for (const st of rows) q.push({ op_id: opId(), classroom_id: c, date: d, slot: sl, student_id: st.id, code: work.get(st.id) });
+    // ===== บันทึก (แบบระบบเดิม: ตรวจคาบ → เลือกจำนวนคาบต่อเนื่อง → ถามคาบแฝดจากตารางสอน → หน้าสรุปพร้อมสถิติสะสม) =====
+    const lessons = slots.filter((x) => x.slot > 0).map((x) => x.slot);
+    const slotName = (sl) => (sl === 0 ? 'เช็คแถว' : `คาบ ${sl}`);
+    // ช่วงคาบติดกัน n คาบที่มีคาบนี้อยู่: ใช้คาบวิชา+ห้องเดียวกันในตารางสอนก่อน (เดินหน้าก่อน แล้วถอยหลัง) · strict = ต้องพบในตารางสอนจริง
+    const periodWindow = (sl, n, strict) => {
+      const idx = lessons.indexOf(sl);
+      if (idx < 0 || !(n > 1)) return [sl];
+      const mine = (p) => wk.entries.find((e) => e.weekday === weekdayOf(d) && e.slot === p);
+      const cur = mine(sl);
+      const same = (p) => { const e = mine(p); return !!(cur && e && e.classroom_id === cur.classroom_id && e.subject_code === cur.subject_code); };
+      for (let st = idx; st >= Math.max(0, idx - n + 1); st--) {
+        if (st + n > lessons.length) continue;
+        const w = lessons.slice(st, st + n);
+        if (w.every((p) => p === sl || same(p))) return w;
       }
+      if (strict) return [sl];
+      const st = Math.max(0, Math.min(idx, lessons.length - n));
+      return lessons.slice(st, st + n);
+    };
+    const askTwin = (other, w) => new Promise((res) => {
+      const bg = sheet(`
+        <div class="ck-modal">
+          <div class="ck-mi blue">${ic('cal')}</div>
+          <h3>พบคาบแฝด</h3>
+          <p>ระบบพบว่า <b>${slotName(other)}</b> เป็นวิชาและห้องเดียวกัน<br>ต้องการบันทึกเป็นคาบแฝด (คาบ ${w.join(' และ ')}) เลยหรือไม่?</p>
+          <div class="ck-mbtns"><button type="button" class="ghost" id="tw1">เฉพาะคาบนี้</button><button type="button" id="tw2">บันทึก 2 คาบ</button></div>
+        </div>`);
+      bg.querySelector('#tw1').onclick = () => { bg.remove(); res(false); };
+      bg.querySelector('#tw2').onclick = () => { bg.remove(); res(true); };
+      bg.addEventListener('click', (e) => { if (e.target === bg) res(false); });
+    });
+    const commit = async (periodSel, n) => {
+      let list = periodSel === 0 ? [0] : periodWindow(periodSel, n);
+      if (periodSel > 0 && n === 1) {
+        const tw = periodWindow(periodSel, 2, true);
+        if (tw.length === 2 && (await askTwin(tw[0] === periodSel ? tw[1] : tw[0], tw))) list = tw;
+      }
+      const rows = sh.students.filter((st) => work.get(st.id) && work.get(st.id) !== 7);
+      if (!rows.length) return toast('ไม่มีข้อมูลสถานะที่จะบันทึก');
+      const prev = new Map(saved);
+      const q = loadQ();
+      for (const sl of list) for (const st of rows) q.push({ op_id: opId(), classroom_id: c, date: d, slot: sl, student_id: st.id, code: work.get(st.id) });
       saveQ(q);
-      for (const st of changed) saved.set(st.id, work.get(st.id));
+      if (list.includes(s)) for (const st of rows) saved.set(st.id, work.get(st.id));
       try { localStorage.removeItem(dkey); } catch {}
+      hist.length = 0; redo.length = 0;
       paint();
-      toast(navigator.onLine ? 'กำลังบันทึก…' : 'บันทึกในเครื่องแล้ว จะส่งเมื่อมีเน็ต');
       await flushQueue();
-      if (navigator.onLine && !loadQ().length) toast(slotList.length > 1 ? `บันทึกแล้ว ${slotList.length} คาบ` : 'บันทึกแล้ว');
+      const sent = navigator.onLine && !loadQ().some((o) => o.classroom_id === c && o.date === d && list.includes(o.slot));
+      // สถิติสะสม: ส่งถึงแล้วดึงค่าจริงจากเซิร์ฟเวอร์ · ยังไม่ถึง (ออฟไลน์) คำนวณในเครื่อง
+      let stats = null;
+      if (sent) try { stats = (await GET(`/api/attendance/sheet?classroom_id=${c}&date=${d}&slot=${list[0]}`)).stats; } catch {}
+      if (!stats) {
+        stats = JSON.parse(JSON.stringify(sh.stats || {}));
+        for (const st of rows) {
+          const m = (stats[st.id] ||= {});
+          for (const sl of list) {
+            if (sl === s && prev.get(st.id) && m[prev.get(st.id)] > 0) m[prev.get(st.id)]--;
+            m[work.get(st.id)] = (m[work.get(st.id)] || 0) + 1;
+          }
+        }
+      }
+      summary(list, stats, sent);
+    };
+    const summary = (list, stats, sent) => {
+      const names = { 6: 'ยอดเยี่ยม', 1: 'มา', 2: 'ขาด', 3: 'สาย', 4: 'ลากิจ', 5: 'ป่วย', 7: 'กักแถว' };
+      const cnt = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+      const rows = [];
+      for (const st of sh.students) {
+        const v = work.get(st.id);
+        if (!v) continue;
+        cnt[v]++;
+        const m = stats[st.id] || {};
+        const arr = [(m[1] || 0) + (m[6] || 0), m[2] || 0, m[3] || 0, m[4] || 0, m[5] || 0, m[7] || 0];
+        rows.push({ no: st.number ?? '', name: `${st.prefix || ''}${st.first_name} ${st.last_name}`, v, arr, ex: m[6] || 0 });
+      }
+      const total = rows.length;
+      const pText = list.map(slotName).join(', ');
+      const dateLong = new Date(d + 'T00:00:00+07:00').toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+      const scope = list[0] === 0 ? 'เข้าแถว' : 'คาบเรียนทุกวิชา';
+      const chipN = ['มา', 'ขาด', 'สาย', 'ลา', 'ป่วย', 'กัก'];
+      const chipC = ['blue', 'rose', 'amber', 'purple', 'cyan', 'orange'];
+      const statText = (r) => (r.ex ? `⭐ยอดเยี่ยม ${r.ex} ` : '') + r.arr.map((v, i) => (i < 5 || v ? `${chipN[i]} ${v}` : '')).filter(Boolean).join(' ');
+      let mode = 'all';
+      const bg = sheet(`
+        <div class="ck-modal">
+          <div class="ck-mi green">${ic('ok')}</div>
+          <h3>${sent ? 'บันทึกข้อมูลสำเร็จ!' : 'บันทึกไว้ในเครื่องแล้ว'}</h3>
+          <p class="ck-msub">ห้อง ${esc(room.label)} | ${esc(pText)}<br><span>📅 วันที่เช็ก: ${esc(dateLong)}</span>${sent ? '' : '<br><b class="warn">ยังไม่มีเน็ต ระบบจะส่งให้เองเมื่อเชื่อมต่อได้</b>'}</p>
+          <div class="ck-sumhd">สถิติสะสมทั้งภาคเรียน (${scope} · รวมครั้งนี้)</div>
+          <div class="ck-sumlist">${rows.map((r) => `<div class="ck-sumrow"><div><span>${esc(r.no)}) ${esc(r.name)}</span><b class="t-${LOOK[r.v][1]}">(${names[r.v]})</b></div>
+            <div class="ck-schips">${r.ex ? `<i class="c-emerald">⭐ ${r.ex}</i>` : ''}${r.arr.map((v, i) => (i === 0 || v ? `<i class="c-${chipC[i]}">${chipN[i]} ${v}</i>` : '')).join('')}</div></div>`).join('')}</div>
+          <div class="ck-sumtot">ทั้งหมด(${total}) ยอดเยี่ยม(${cnt[6]}) มา(${cnt[1]}) ขาด(${cnt[2]})<br>สาย(${cnt[3]}) ลากิจ(${cnt[4]}) ป่วย(${cnt[5]})${cnt[7] ? ` กักแถว(${cnt[7]})` : ''}</div>
+          <div class="ck-sumopt">
+            <label><input type="checkbox" id="sumStats" checked> แนบสถิติสะสมรายคน (มา ขาด สาย ลา ป่วย)</label>
+            <div class="ck-seg grow"><button type="button" class="on" data-m="all">ทั้งห้อง (ทั่วไป)</button><button type="button" data-m="abs">เฉพาะคนไม่มา (ผู้ปกครอง)</button></div>
+          </div>
+          <div class="ck-mbtns"><button type="button" class="ghost" id="sumCopy">คัดลอก</button><button type="button" id="sumOk">ตกลง</button></div>
+        </div>`);
+      const text = () => {
+        const withStats = bg.querySelector('#sumStats').checked;
+        const list2 = rows.filter((r) => mode === 'all' || (r.v !== 1 && r.v !== 6));
+        const body = list2.map((r) => `${r.no}) ${r.name} (${names[r.v]})` + (withStats ? `\n     สะสม: ${statText(r)}` : '')).join('\n');
+        const t = term ? ` (${term.term_no}/${term.year_be})` : '';
+        return `🏫 ${state.settings?.school?.name || ''}${t}\n👩‍🏫 ครู: ${state.me?.user.display_name || ''}\n📝 ห้องเรียน: ${room.label}\n📅 วันที่: ${dateLong}\n⏰ คาบ: ${pText}`
+          + (mode === 'abs' ? '\n📌 รายชื่อนักเรียนที่ไม่ได้มาเรียน/มาสาย' : '')
+          + (withStats ? `\n📈 สถิติสะสมทั้งภาคเรียน (${scope} นับเป็นครั้ง รวมครั้งนี้)` : '')
+          + `\n----------------\n${body || (mode === 'abs' ? '✅ วันนี้มาครบทุกคน' : '-')}\n----------------\n`
+          + `📊 สรุป ทั้งหมด(${total}) ยอดเยี่ยม(${cnt[6]}) มา(${cnt[1]}) ขาด(${cnt[2]}) สาย(${cnt[3]}) ลากิจ(${cnt[4]}) ป่วย(${cnt[5]})${cnt[7] ? ` กักแถว(${cnt[7]})` : ''}`;
+      };
+      bg.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { mode = b.dataset.m; bg.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b)); }));
+      bg.querySelector('#sumCopy').onclick = async () => {
+        const t = text();
+        try { await navigator.clipboard.writeText(t); } catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch {} ta.remove(); }
+        toast('คัดลอกข้อความสรุปเรียบร้อย');
+      };
+      // ตกลง → กลับหน้าตารางสอน เห็น ✓ ทันที
+      const back = () => { bg.remove(); setWeek(true); scrollTo_ = 'week'; location.hash = `#/check?c=${c}&s=${list[0]}&d=${d}&t=${Date.now() % 1e6}`; };
+      bg.querySelector('#sumOk').onclick = back;
     };
     $('#ckSave') && ($('#ckSave').onclick = () => {
-      const missing = sh.students.filter((st) => !work.get(st.id)).length;
-      const changed = sh.students.filter((st) => work.get(st.id) && work.get(st.id) !== saved.get(st.id)).length;
-      // คาบถัดไปที่ติดกันของห้อง/วิชาเดียวกันในตารางของฉัน
-      const mine = s > 0 ? wk.entries.filter((e) => e.weekday === weekdayOf(d) && e.classroom_id === c) : [];
-      const me = mine.find((e) => e.slot === s);
-      const next = [];
-      if (me) for (let sl = s + 1; mine.some((e) => e.slot === sl && e.subject_code === me.subject_code); sl++) next.push(sl);
-      if (!changed && !next.length) return toast('ยังไม่มีอะไรเปลี่ยน');
-      if (!next.length && !missing) return commit([s]);
+      if (!sh.students.some((st) => work.get(st.id))) return toast('กรุณากดเลือกสถานะก่อนครับ');
       const bg = sheet(`
-        <h3>บันทึกการเช็คชื่อ</h3>
-        <p class="muted small">ห้อง ${esc(room.label)} · ${esc($('#ckSlot').textContent)} · ${esc(shortDate(d))}</p>
-        ${missing ? `<p class="ck-note warn">ยังไม่ได้เช็ค ${missing} คน (จะไม่ถูกบันทึก)</p>` : ''}
-        ${next.length ? `<p class="small">คาบต่อเนื่องวิชาเดียวกัน:</p>${next.map((sl) => `<label class="ck-opt"><input type="checkbox" value="${sl}" checked> บันทึกคาบ ${sl} ด้วยสถานะเดียวกัน</label>`).join('')}` : ''}
-        <div class="actions"><button type="button" class="ghost" data-close>ยกเลิก</button><button type="button" id="ckGo">บันทึก</button></div>`);
-      bg.querySelector('#ckGo').onclick = () => {
-        const extra = [...bg.querySelectorAll('input[type=checkbox]:checked')].map((i) => Number(i.value));
+        <div class="ck-modal">
+          <h3 class="ck-mh">${ic('save')} บันทึกข้อมูลเข้าเรียน</h3>
+          <div class="ck-mperiod"><label>ตรวจสอบคาบที่จะบันทึก:</label>
+            <select id="mP">${slots.map((x) => `<option value="${x.slot}" ${x.slot === s ? 'selected' : ''}>${slotName(x.slot)} (${esc(x.starts)}-${esc(x.ends)})</option>`).join('')}</select></div>
+          <p class="ck-mlab">เลือกจำนวนคาบต่อเนื่อง:</p>
+          <div class="ck-consec" id="mC"></div>
+          <button type="button" class="ck-mcancel" data-close>ยกเลิก</button>
+        </div>`);
+      const sel = bg.querySelector('#mP');
+      const draw = () => {
+        const p = Number(sel.value);
+        const box = bg.querySelector('#mC');
+        if (p === 0) { box.innerHTML = `<button type="button" class="k1 wide" data-n="1">บันทึกกิจกรรม<small>(เช็คแถว)</small></button>`; }
+        else box.innerHTML = [[1, '1 คาบ (ปกติ)'], [2, '2 คาบ (แฝด)'], [3, '3 คาบรวด'], [4, '4 คาบยาวๆ']]
+          .map(([n, t]) => `<button type="button" class="k${n}" data-n="${n}">${t}<small>(คาบ ${periodWindow(p, n).join(',')})</small></button>`).join('');
+      };
+      sel.onchange = draw;
+      draw();
+      bg.querySelector('#mC').onclick = (e) => {
+        const b = e.target.closest('[data-n]');
+        if (!b) return;
+        const p = Number(sel.value);
         bg.remove();
-        commit([s, ...extra]);
+        commit(p, Number(b.dataset.n));
       };
     });
     $('#ckSlip') && ($('#ckSlip').onclick = () => {
@@ -279,6 +409,10 @@ export function install(x) {
     leaveGuard = () => { draftSave(); };
     addEventListener('hashchange', leaveGuard, { once: true });
     paint();
+    const want = scrollTo_;
+    scrollTo_ = '';
+    if (want === 'list') setTimeout(() => scrollToEl($('#ckBody')), 60);
+    if (want === 'week') setTimeout(() => scrollToEl($('#ckWeek').hidden ? $('.ck-head') : $('#ckWeek')), 60);
   };
 
   // ตารางสอนของฉันรายสัปดาห์ (เข้าแถว + คาบสอน) พร้อมสถานะเช็กแล้ว/ยัง
@@ -314,7 +448,11 @@ export function install(x) {
           }).join('')}</tr>`).join('')}</tbody>
       </table></div>
       ${!wk.entries.length ? '<p class="muted small" style="margin:8px 4px 0">ยังไม่มีตารางสอนของท่านในระบบ (ผู้ดูแลนำเข้าได้ที่ ผู้ดูแลระบบ → ตารางสอน)</p>' : ''}`;
-    $('#ckWkClose').onclick = () => { weekOpen = false; box.hidden = true; };
+    $('#ckWkClose').onclick = () => { setWeek(false); box.hidden = true; };
+    box.querySelectorAll('.ck-wc').forEach((a) => a.addEventListener('click', () => {
+      scrollTo_ = 'list';
+      if (a.getAttribute('href') === location.hash) { scrollTo_ = ''; scrollToEl($('#ckBody')); }
+    }));
     $('#ckWk').onchange = (e) => {
       const m = e.target.value;
       const wd = Math.min(weekdayOf(d), 5);
@@ -368,7 +506,7 @@ export function install(x) {
       if (t.dataset.d) { pd = t.dataset.d; draw(); }
       else if (t.dataset.s != null && t.dataset.s !== undefined && t.classList.contains('qp-p')) { ps = Number(t.dataset.s); draw(); }
       else if (t.dataset.g !== undefined && t.classList.contains('qp-g')) { grade = t.dataset.g; draw(); }
-      else if (t.dataset.c) { bg.remove(); location.hash = `#/check?c=${t.dataset.c}&s=${ps}&d=${pd}`; }
+      else if (t.dataset.c) { bg.remove(); scrollTo_ = 'list'; location.hash = `#/check?c=${t.dataset.c}&s=${ps}&d=${pd}`; }
     });
     draw();
   }

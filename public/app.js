@@ -1,6 +1,6 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.0';
-import { install as installCheck } from './check.js?v=0.3.0';
+import { install } from './school.js?v=0.3.1';
+import { install as installCheck } from './check.js?v=0.3.1';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

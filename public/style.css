@@ -346,3 +346,41 @@ pre.box { white-space: pre-wrap; background: var(--soft); padding: 10px; border-
 .qp-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 8px; }
 .qp svg, #qp svg { width: 1em; height: 1em; }
 @media print { .ck-foot, .ck-tools, .ck-help, .ck-ib, .top { display: none !important; } }
+/* หน้าต่างบันทึก / สรุปหลังบันทึก (แบบระบบเดิม) */
+.ck-modal { text-align: center; }
+.ck-modal h3 { font-size: 19px; margin: 4px 0 6px; }
+.ck-mh { border-bottom: 1px solid #f1f5f9; padding-bottom: 10px; margin-bottom: 14px !important; }
+.ck-mh svg, .ck-mi svg { width: 1em; height: 1em; }
+.ck-mh svg { color: #3b82f6; vertical-align: -.12em; }
+.ck-mi { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; margin: 2px auto 10px; font-size: 28px; }
+.ck-mi.green { background: #d1fae5; color: #10b981; } .ck-mi.blue { background: #dbeafe; color: #2563eb; }
+.ck-modal p { font-size: 14.5px; }
+.ck-mperiod { text-align: left; background: rgba(239,246,255,.6); border: 1px solid #dbeafe; border-radius: 14px; padding: 10px 12px; margin-bottom: 14px; }
+.ck-mperiod label { display: block; font-size: 12px; font-weight: 700; color: #64748b; margin-bottom: 4px; }
+.ck-mperiod select { color: #1d4ed8; font-weight: 700; }
+.ck-mlab { text-align: left; font-weight: 700; font-size: 14px; margin: 0 0 8px 2px; }
+.ck-consec { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.ck-consec button { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 9px 6px; min-width: 0; border-radius: 14px; font-size: 14px; line-height: 1.3; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.ck-consec button small { font-size: 11.5px; font-weight: 500; opacity: .75; }
+.ck-consec .wide { grid-column: 1 / -1; }
+.ck-consec .k1 { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+.ck-consec .k2 { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.ck-consec .k3 { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.ck-consec .k4 { background: #faf5ff; color: #7e22ce; border: 1px solid #e9d5ff; }
+.ck-mcancel { width: 100%; background: transparent; border: 0; color: #94a3b8; font-size: 14px; box-shadow: none; }
+.ck-mbtns { display: flex; gap: 8px; margin-top: 12px; } .ck-mbtns button { flex: 1; min-width: 0; }
+.ck-msub { font-size: 12.5px !important; font-weight: 700; color: #64748b; margin: 0 0 12px; }
+.ck-msub span { color: #2563eb; } .ck-msub .warn { color: #b45309; }
+.ck-sumhd { text-align: left; font-size: 11.5px; font-weight: 700; color: #94a3b8; margin-bottom: 4px; }
+.ck-sumlist { text-align: left; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 4px 10px; max-height: 240px; overflow-y: auto; font-size: 13.5px; margin-bottom: 10px; }
+.ck-sumrow { border-bottom: 1px solid #f1f5f9; padding: 6px 0; } .ck-sumrow:last-child { border: 0; }
+.ck-sumrow > div:first-child { display: flex; justify-content: space-between; gap: 8px; }
+.ck-sumrow b { white-space: nowrap; }
+.t-blue { color: #2563eb; } .t-rose { color: #e11d48; } .t-amber { color: #d97706; } .t-purple { color: #9333ea; } .t-cyan { color: #0891b2; } .t-emerald { color: #059669; } .t-orange { color: #ea580c; }
+.ck-schips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.ck-schips i { font-style: normal; font-size: 10.5px; font-weight: 800; padding: 0 6px; border-radius: 6px; color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); }
+.ck-sumtot { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 9px; font-size: 12.5px; font-weight: 700; line-height: 1.7; margin-bottom: 10px; }
+.ck-sumopt { text-align: left; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 10px; display: grid; gap: 8px; }
+.ck-sumopt label { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; } .ck-sumopt input { width: auto; }
+.ck-sumopt .ck-seg { border: 1px solid #e2e8f0; } .ck-sumopt .ck-seg button { font-size: 12px; }
+.ck-sumopt .ck-seg button.on { background: #2563eb; color: #fff; }
