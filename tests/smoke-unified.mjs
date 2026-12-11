@@ -149,5 +149,9 @@ ok(await call('POST', '/api/gate/save', { items: [{ student_id: s2.id, mark: '' 
 r = await call('GET', '/api/gate/day', null, gate); assert.equal(r.data.map[s2.id], undefined, 'ลบแจ้งผิดได้');
 r = await call('GET', '/api/gate/summary', null, director); ok(r);
 
+// สรุปเช็คชื่อแบบแดชบอร์ดเดิม
+r = await call('GET', '/api/stats/overview', null, teacher); ok(r); assert.ok(r.data.rooms.length >= 1 && r.data.slots.length >= 1);
+r = await call('GET', '/api/stats/students', null, director); ok(r); assert.ok(r.data.rows.length >= 3);
+
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
