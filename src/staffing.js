@@ -7,6 +7,8 @@ import { requireUser } from './auth.js';
 import { HttpError, json, need, readJson, isDate, todayTH, addDays } from './util.js';
 
 export const LEAVE_KINDS = ['ไปราชการ', 'อบรม/สัมมนา', 'ลาป่วย', 'ลากิจ', 'อื่น ๆ'];
+// ระเบียบโรงเรียน: ครูลากิจ / ไปราชการ ต้องให้ครูต่างกลุ่มสาระสอนแทน
+export const OTHER_GROUP_KINDS = ['ไปราชการ', 'ลากิจ'];
 const ACTIVE = "('pending','ack','endorsed','approved')";
 const wd = (d) => { const x = new Date(d + 'T00:00:00Z').getUTCDay(); return x === 0 ? 7 : x; };
 
@@ -192,7 +194,7 @@ export async function subSetup(env, url, user) {
     one(db, 'SELECT label FROM holidays WHERE term_id = ? AND on_date = ?', term.id, date),
   ]);
   return json({
-    date, weekday: wd(date), today: todayTH(), holiday: hol?.label || null,
+    date, weekday: wd(date), today: todayTH(), holiday: hol?.label || null, other_group_kinds: OTHER_GROUP_KINDS,
     scope: lv.assignAll ? null : lv.groups, teachers: tch, slots, timetable: tt,
     leaves: leaves.map(leaveRow), subs, counts: Object.fromEntries(counts.map((c) => [c.t, c.n])),
   });
@@ -222,7 +224,7 @@ export async function assign(env, req, user) {
   if (!lv.assignAll) need(lv.groups.includes(owner.grp), 'จัดสอนแทนได้เฉพาะครูในกลุ่มสาระของท่าน', 403);
   const tt = await all(db, 'SELECT teacher_id, slot, classroom_id, subject_id FROM timetable_entries WHERE term_id = ? AND weekday = ?', term.id, day);
   const existing = await all(db, "SELECT owner_id, sub_id, slot, classroom_id FROM substitutions WHERE on_date = ? AND status != 'cancelled'", date);
-  const leave = await one(db, `SELECT id FROM staff_leaves WHERE user_id = ? AND status IN ${ACTIVE} AND from_date <= ? AND to_date >= ? ORDER BY id DESC`, ownerId, date, date);
+  const leave = await one(db, `SELECT id, kind FROM staff_leaves WHERE user_id = ? AND status IN ${ACTIVE} AND from_date <= ? AND to_date >= ? ORDER BY id DESC`, ownerId, date, date);
   const errors = [];
   const busy = [];
   const rows = [];
@@ -240,6 +242,7 @@ export async function assign(env, req, user) {
     const ownBusy = tt.some((x) => x.teacher_id === subId && x.slot === slot);
     const subBusy = existing.some((x) => x.sub_id === subId && x.slot === slot) || rows.some((x) => x.sub_id === subId && x.slot === slot);
     if ((ownBusy || subBusy) && !body.force) busy.push(`${lb}: ${sub.name} ${ownBusy ? 'ติดสอนคาบนี้' : 'ถูกมอบหมายสอนแทนคาบนี้แล้ว'}`);
+    if (leave && OTHER_GROUP_KINDS.includes(leave.kind) && owner.grp && sub.grp === owner.grp && !body.force) busy.push(`${lb}: ${sub.name} อยู่กลุ่มสาระเดียวกัน (${leave.kind} ต้องให้ครูต่างกลุ่มสาระสอนแทน)`);
     rows.push({ slot, cid, subject_id: e.subject_id, sub_id: subId });
   }
   if (errors.length) throw new HttpError(400, errors.join('\n'));

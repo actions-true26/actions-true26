@@ -180,11 +180,66 @@ export async function teachers(env, url, user) {
   const sched = new Map();
   for (const r of perW.results) sched.set(r.tid, (sched.get(r.tid) || 0) + r.n * (cntW[r.w] || 0));
   const D = new Map(done.results.map((r) => [r.tid, r.n])), H = new Map(hr.results.map((r) => [r.tid, r])), HD = new Map(hrDone.results.map((r) => [r.tid, r.n]));
-  const rows = staff.results.map((s) => ({
-    ...s, sched: sched.get(s.id) || 0, done: Math.min(D.get(s.id) || 0, sched.get(s.id) || 0),
-    rooms: H.get(s.id)?.rooms || '', hrNeed: (H.get(s.id)?.k || 0) * dayList.length, hrDone: HD.get(s.id) || 0,
-  })).filter((r) => r.sched || r.hrNeed);
+  const ex = await excused(db, term, from, to, dayList);
+  const rows = staff.results.map((s) => {
+    const sc = sched.get(s.id) || 0;
+    const dn = Math.min(D.get(s.id) || 0, sc);
+    const e = ex.get(s.id) || {};
+    const leave = Math.min(e.leave || 0, sc - dn);
+    const subbed = Math.min(e.subbed || 0, sc - dn - leave);
+    const hrNeed = (H.get(s.id)?.k || 0) * dayList.length;
+    const hrDone = HD.get(s.id) || 0;
+    return { ...s, sched: sc, done: dn, leave, subbed, missed: sc - dn - leave - subbed, subFor: e.subFor || 0,
+      rooms: H.get(s.id)?.rooms || '', hrNeed, hrDone, hrLeave: Math.min(e.hrLeave || 0, hrNeed - hrDone) };
+  }).filter((r) => r.sched || r.hrNeed);
   return json({ from, to, days: dayList.length, rows });
+}
+
+// คาบที่ไม่ได้เช็คชื่อแต่ไม่นับว่าขาดสอน (แบบ codeTeachStats.gs ของระบบเดิม)
+//   leave  = คาบที่ตรงกับใบไปราชการ/ลา ที่ ผอ. อนุมัติแล้ว (ใบที่ระบุบางคาบ นับเฉพาะคาบนั้น)
+//   subbed = คาบที่มีการจัดครูสอนแทน (แต่ผู้สอนแทนยังไม่ได้เช็คชื่อ)
+//   subFor = คาบที่ครูคนนี้ไปสอนแทนและเช็คชื่อแล้ว · hrLeave = วันที่ลาทั้งวัน ไม่ได้เช็คเข้าแถวห้องประจำชั้น
+async function excused(db, term, from, to, dayList) {
+  const out = new Map();
+  const get = (id) => { if (!out.has(id)) out.set(id, { leave: 0, subbed: 0, subFor: 0, hrLeave: 0 }); return out.get(id); };
+  const days = new Set(dayList);
+  let leaves = [];
+  let subs = [];
+  try {
+    [leaves, subs] = await Promise.all([
+      all(db, "SELECT user_id, from_date, to_date, slots FROM staff_leaves WHERE status = 'approved' AND to_date >= ? AND from_date <= ?", from, to),
+      all(db, "SELECT owner_id, sub_id, on_date, slot, classroom_id, status FROM substitutions WHERE status != 'cancelled' AND on_date BETWEEN ? AND ?", from, to),
+    ]);
+  } catch { return out; } // ฐานข้อมูลยังไม่มีตาราง (ก่อน migration 0005)
+  if (!leaves.length && !subs.length) return out;
+  const ids = [...new Set([...leaves.map((l) => l.user_id), ...subs.map((x) => x.owner_id)])];
+  const tt = await all(db, `SELECT teacher_id AS t, weekday AS w, slot, classroom_id AS cid FROM timetable_entries WHERE term_id = ? AND teacher_id IN (${ids.map(() => '?').join(',')})`, term.id, ...ids);
+  const hr = await all(db, `SELECT ct.user_id AS t, ct.classroom_id AS cid FROM classroom_teachers ct JOIN classrooms c ON c.id = ct.classroom_id WHERE c.term_id = ? AND ct.user_id IN (${ids.map(() => '?').join(',')})`, term.id, ...ids);
+  const rooms = [...new Set([...tt.map((e) => e.cid), ...hr.map((h) => h.cid)])];
+  const taken = new Set(rooms.length ? (await all(db, `SELECT classroom_id AS c, on_date AS d, slot AS s FROM attendance_sessions WHERE on_date BETWEEN ? AND ? AND classroom_id IN (${rooms.map(() => '?').join(',')})`, from, to, ...rooms)).map((r) => `${r.c}|${r.d}|${r.s}`) : []);
+  const subKey = new Set();
+  for (const x of subs) {
+    if (!days.has(x.on_date)) continue;
+    subKey.add(`${x.owner_id}|${x.classroom_id}|${x.on_date}|${x.slot}`);
+    if (taken.has(`${x.classroom_id}|${x.on_date}|${x.slot}`)) get(x.sub_id).subFor++;
+    else get(x.owner_id).subbed++;
+  }
+  const seen = new Set();
+  for (const l of leaves) {
+    const only = l.slots ? new Set(l.slots.split(',').map(Number)) : null;
+    for (const d of dayList) {
+      if (d < l.from_date || d > l.to_date) continue;
+      for (const e of tt) {
+        if (e.t !== l.user_id || e.w !== wd(d) || (only && !only.has(e.slot))) continue;
+        const k = `${e.t}|${e.cid}|${d}|${e.slot}`;
+        if (seen.has(k) || subKey.has(k) || taken.has(`${e.cid}|${d}|${e.slot}`)) continue;
+        seen.add(k);
+        get(e.t).leave++;
+      }
+      if (!only) for (const h of hr) if (h.t === l.user_id && !taken.has(`${h.cid}|${d}|0`) && !seen.has(`hr|${h.cid}|${d}`)) { seen.add(`hr|${h.cid}|${d}`); get(h.t).hrLeave++; }
+    }
+  }
+  return out;
 }
 
 // รายงานเวลาเรียนรายวิชา / มส. ของครูหนึ่งคน

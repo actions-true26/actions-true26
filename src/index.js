@@ -64,7 +64,7 @@ const routes = [
   ['GET', '/api/stats/teachers', (c) => st.teachers(c.env, c.url, c.user)],
   ['GET', '/api/stats/ms', (c) => st.msReport(c.env, c.url, c.user)],
   ['GET', '/api/stats/mine', (c) => st.mine(c.env, c.url, c.user)],
-  // ไปราชการ/ลา + สอนแทน (v0.3.9)
+  // ไปราชการ/ลา + สอนแทน (v0.3.11)
   ['GET', '/api/leaves/mine', (c) => sf.myLeaves(c.env, c.user)],
   ['POST', '/api/leaves', (c) => sf.submitLeave(c.env, c.req, c.user)],
   ['PUT', /^\/api\/leaves\/(\d+)$/, (c, m) => sf.updateLeave(c.env, c.req, c.user, Number(m[1]))],
