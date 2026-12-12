@@ -13,6 +13,8 @@ const P = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3"/>',
   user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>',
+  recycle: '<path d="M7 19H4.5a1.5 1.5 0 0 1-1.3-2.2L5 13.5"/><path d="m8.5 5.5 1.3-2.2a1.5 1.5 0 0 1 2.6 0L14.5 7"/><path d="M17 19h2.5a1.5 1.5 0 0 0 1.3-2.2l-1.6-2.8"/><path d="m10 19 2 2v-4zM16.5 6.5l.7 2.7-2.7.6M5.5 11l-.6 2.8 2.7.6"/><path d="M10 19h7M14.5 9.5 9.5 12"/>',
+  pulse: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M7 11h2.5l1.2-2 2 4 1.3-2H17"/>',
   folder: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><path d="M8 14h8"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   note: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 12h6M10 16h4"/>',
@@ -68,6 +70,8 @@ export function install(x) {
       ['#/myclass?t=ov', 'chart', 'g-cyan', 'รายงานของฉัน', true],
       ['#/score', 'book', 'g-indigo', 'คะแนนเก็บ / ปพ.5', true],
       ['#/club', 'flag', 'g-lime', 'ชุมนุม', true],
+      ['#/heart', 'pulse', 'g-rose', 'หัวใจครู', true, h.duty_today?.filter((d) => !d.status).length],
+      ['#/waste', 'recycle', 'g-green', 'ธนาคารขยะ', has('waste', 'director', 'deputy')],
       ['#/reg', 'folder', 'g-sky', 'งานทะเบียน', has('registrar', 'academic', 'director')],
       ['#/req?t=hr', 'note', 'g-rose', 'คำร้องนักเรียน', h.homerooms?.length || has('discipline', 'director', 'deputy'), h.req_todo],
       ['#/req?t=gate', 'door', 'g-amber', 'นักเรียนขอออก', has('gate', 'discipline', 'director', 'deputy'), h.exits_today],
@@ -92,7 +96,8 @@ export function install(x) {
         <div class="who"><b>สวัสดี ${esc(u.display_name)}</b><span class="muted small">${esc([h.profile?.staff_code, h.profile?.position, h.profile?.subject_group].filter(Boolean).join(' · ') || 'เลือกเมนูที่ต้องการใช้งาน')}</span></div></div>
       ${!h.term ? `<div class="card"><p class="err">ยังไม่มีภาคเรียนปัจจุบัน</p>${has('admin') ? '<a class="btn" href="#/setup">ไปตั้งค่าภาคเรียน</a>' : '<p class="muted">แจ้งผู้ดูแลระบบ</p>'}</div>` : ''}
       ${h.subs_unseen ? `<a class="card sub-alert" href="#/subs?t=mine">${icon('swap')}<span><b>ท่านได้รับมอบหมายสอนแทน ${h.subs_unseen} คาบ</b><small>แตะเพื่อดูรายละเอียดและรับทราบ</small></span></a>` : ''}
-      ${h.term && (h.homerooms?.length || periods.length || subsToday.length) ? `<div class="section-t">งานวันนี้</div><div class="today">
+      ${h.term && (h.homerooms?.length || periods.length || subsToday.length || h.duty_today?.length) ? `<div class="section-t">งานวันนี้</div><div class="today">
+        ${(h.duty_today || []).map((d) => `<a href="#/heart" class="duty ${d.status === 'done' ? 'done' : 'due'}"><b>เวร · ${esc(d.name)}</b><small>${esc(d.place || '')} ${esc(d.starts || '')}${d.ends ? '–' + esc(d.ends) : ''}<br>${d.status === 'done' ? `✓ ลงเวรแล้ว ${esc(d.at_time || '')}` : 'แตะเพื่อลงเวร'}</small></a>`).join('')}
         ${(h.homerooms || []).map((r) => `<a href="#/check?c=${r.id}&s=0" class="${r.lineup_taken_at ? 'done' : 'due'}"><b>เข้าแถว ${esc(r.label)}</b><small>${r.lineup_taken_at ? 'เช็คแล้ว ' + esc(thaiTime(r.lineup_taken_at)) : 'ยังไม่เช็ค · ' + r.students + ' คน'}</small></a>`).join('')}
         ${subsToday.map((p) => `<a href="#/check?c=${p.classroom_id}&s=${p.slot}" class="sub ${p.taken_at ? 'done' : p.starts && p.starts <= now ? 'due' : ''}"><b>สอนแทน คาบ ${p.slot} · ${esc(p.classroom)}</b><small>แทน ${esc(p.owner_name)} ${esc(p.code || '')}<br>${esc(p.starts || '')}–${esc(p.ends || '')} ${p.taken_at ? '✓ เช็คแล้ว' : ''}</small></a>`).join('')}
         ${periods.map((p) => `<a href="#/check?c=${p.classroom_id}&s=${p.slot}" class="${p.taken_at ? 'done' : p.starts && p.starts <= now ? 'due' : ''}"><b>คาบ ${p.slot} · ${esc(p.classroom)}</b><small>${esc(p.code || '')} ${esc(p.name || '')}<br>${esc(p.starts || '')}–${esc(p.ends || '')} ${p.taken_at ? '✓ เช็คแล้ว' : ''}</small></a>`).join('')}
@@ -123,6 +128,7 @@ export function install(x) {
             <a class="app" href="#/score?student=${k.id}"><span class="ic g-indigo">${icon('book')}</span><span class="lb">ผลการเรียน</span></a>
             <a class="app" href="#/req?student=${k.id}"><span class="ic g-rose">${icon('note')}</span><span class="lb">ยื่นใบลา / ขอออก</span></a>
             <a class="app" href="#/club"><span class="ic g-lime">${icon('flag')}</span><span class="lb">ชุมนุม</span></a>
+            <a class="app" href="#/waste?student=${k.id}"><span class="ic g-green">${icon('recycle')}</span><span class="lb">ธนาคารขยะ</span></a>
           </div>
         </div>`).join('')}
       <div class="apps"><a class="app" href="#/account"><span class="ic g-slate">${icon('key')}</span><span class="lb">บัญชีของฉัน</span></a></div>`;

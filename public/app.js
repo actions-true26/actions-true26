@@ -1,18 +1,20 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.4.3';
-import { install as installCheck } from './check.js?v=0.4.3';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.4.3';
-import { install as installGood } from './good.js?v=0.4.3';
-import { install as installGate } from './gate.js?v=0.4.3';
-import { install as installStats } from './stats.js?v=0.4.3';
-import { install as installMyclass } from './myclass.js?v=0.4.3';
-import { install as installStudent } from './student.js?v=0.4.3';
-import { install as installStaff } from './staff.js?v=0.4.3';
-import { install as installScore } from './score.js?v=0.4.3';
-import { install as installReq } from './req.js?v=0.4.3';
-import { install as installClub } from './club.js?v=0.4.3';
-import { parseCSV, readTable, TABLE_ACCEPT } from './xlsx.js?v=0.4.3';
-import { install as installReg, downloadCSV, sgsRows } from './reg.js?v=0.4.3';
+import { install } from './school.js?v=0.4.4';
+import { install as installCheck } from './check.js?v=0.4.4';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.4.4';
+import { install as installGood } from './good.js?v=0.4.4';
+import { install as installGate } from './gate.js?v=0.4.4';
+import { install as installStats } from './stats.js?v=0.4.4';
+import { install as installMyclass } from './myclass.js?v=0.4.4';
+import { install as installStudent } from './student.js?v=0.4.4';
+import { install as installStaff } from './staff.js?v=0.4.4';
+import { install as installScore } from './score.js?v=0.4.4';
+import { install as installReq } from './req.js?v=0.4.4';
+import { install as installClub } from './club.js?v=0.4.4';
+import { parseCSV, readTable, TABLE_ACCEPT } from './xlsx.js?v=0.4.4';
+import { install as installReg, downloadCSV, sgsRows } from './reg.js?v=0.4.4';
+import { install as installHeart } from './heart.js?v=0.4.4';
+import { install as installWaste } from './waste.js?v=0.4.4';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -108,7 +110,7 @@ const STAFF_COLS = {
   roles: ['บทบาท', 'roles'],
 };
 // ชื่อบทบาทภาษาไทยในไฟล์ → รหัสบทบาท
-const ROLE_WORDS = [[/ผู้บริหาร|ผอ|รอง/, 'director'], [/ทะเบียน/, 'registrar'], [/ตารางสอน/, 'timetable'], [/กิจการ|ปกครอง|วินัย/, 'discipline'], [/ประตู|สาย|กักแถว/, 'gate'], [/อนุมัติ/, 'goodness_approver'], [/วัดผล|วิชาการ/, 'academic'], [/กิจกรรม|ชุมนุม/, 'activity']];
+const ROLE_WORDS = [[/ผู้บริหาร|ผอ|รอง/, 'director'], [/ทะเบียน/, 'registrar'], [/ตารางสอน/, 'timetable'], [/กิจการ|ปกครอง|วินัย/, 'discipline'], [/ประตู|สาย|กักแถว/, 'gate'], [/อนุมัติ/, 'goodness_approver'], [/วัดผล|วิชาการ/, 'academic'], [/กิจกรรม|ชุมนุม/, 'activity'], [/เวร/, 'duty'], [/ขยะ/, 'waste']];
 const parseRoles = (t) => ['teacher', ...ROLE_WORDS.filter(([re]) => re.test(String(t || ''))).map(([, k]) => k)];
 
 // หาแถวหัวตารางเอง (ไฟล์จาก DMC/SGS มักมีชื่อรายงานอยู่บรรทัดบน) แล้วจับคู่คอลัมน์ตามชื่อ
@@ -680,7 +682,7 @@ async function boot() {
   return route();
 }
 
-const FAMILY_PAGES = new Set(['', 'home', 'student', 'timetable', 'account', 'score', 'req', 'noti', 'club']);
+const FAMILY_PAGES = new Set(['', 'home', 'student', 'timetable', 'account', 'score', 'req', 'noti', 'club', 'waste']);
 
 async function route() {
   const [path, qs] = (location.hash.slice(2) || '').split('?');
@@ -743,6 +745,8 @@ installScore({ pages, GET, api, $, esc, toast, state, app, xbar });
 installReq({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, bellTick });
 installReg({ pages, GET, api, $, esc, toast, state, app, xbar, templateBox, readTable, TABLE_ACCEPT, studentRows });
 installClub({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, xbar, templateBox, readTable, TABLE_ACCEPT, mapRows, normGrade });
+installHeart({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, xbar, templateBox, readTable, TABLE_ACCEPT, mapRows });
+installWaste({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, xbar, templateBox, readTable, TABLE_ACCEPT, mapRows });
 installExport(toast);
 installTemplates();
 

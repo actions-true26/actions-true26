@@ -3,8 +3,8 @@
 // ที่ทำให้ดีขึ้น: บันทึกอัตโนมัติ · Enter/ลูกศรเลื่อนช่อง · วางคะแนนจาก Excel ทั้งคอลัมน์ · โหมดทีละช่องบนมือถือ
 //   · ไฟล์ตัวอย่างพร้อมรายชื่อจริงสำหรับนำเข้า · ส่งผล/อนุมัติโดยงานวัดผล · นักเรียน/ผู้ปกครองดูผลของตนเอง
 
-import { readTable, TABLE_ACCEPT } from './xlsx.js?v=0.4.3';
-import { downloadCSV, sgsRows } from './reg.js?v=0.4.3';
+import { readTable, TABLE_ACCEPT } from './xlsx.js?v=0.4.4';
+import { downloadCSV, sgsRows } from './reg.js?v=0.4.4';
 
 const GROUP_IC = { ท: ['📖', 'rose'], ค: ['➗', 'indigo'], ว: ['🔬', 'teal'], ส: ['🌏', 'amber'], พ: ['⚽', 'green'], ศ: ['🎨', 'pink'], ง: ['🛠️', 'orange'], อ: ['🔤', 'sky'], จ: ['🀄', 'red'], ญ: ['🗾', 'violet'], ก: ['🎯', 'slate'] };
 const icOf = (code) => GROUP_IC[String(code || '').trim()[0]] || ['📚', 'slate'];
