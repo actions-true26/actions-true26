@@ -871,3 +871,10 @@ span.ck-wc { cursor: default; }
 .adm-ua { display: flex; gap: 12px; margin-top: 6px; } .adm-ua .link:empty { display: none; }
 .adm-edit { border-top: 1px dashed #cbd5e1; margin-top: 8px; padding-top: 6px; }
 .adm-rchk { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .adm-rchk label { display: flex; gap: 6px; align-items: center; font-weight: 400; font-size: 13px; margin: 0; } .adm-rchk input { width: auto; }
+.sf-share { flex: none; min-height: 40px; padding: 6px 12px; font-size: 13px; font-weight: 700; background: #059669; border-radius: 12px; }
+.sf-ch .sf-share { min-height: 32px; padding: 4px 10px; font-size: 12.5px; }
+.sf-doc { max-width: 720px; } .sf-doc img { width: 100%; border: 1px solid #e2e8f0; border-radius: 10px; margin: 8px 0; display: block; }
+.sf-doc-b { display: flex; flex-wrap: wrap; gap: 8px; } .sf-doc-b > * { flex: 1; min-width: 120px; text-align: center; }
+.sf-rule { background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3; border-radius: 12px; padding: 8px 10px; font-size: 13px; margin-top: 8px; }
+.card code, .box { overflow-wrap: anywhere; word-break: break-word; }
+.no-perm { text-align: center; max-width: 480px; margin: 24px auto; } .no-perm .np-ic { font-size: 40px; } .no-perm b { display: block; font-size: 17px; margin: 6px 0; }

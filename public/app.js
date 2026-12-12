@@ -1,13 +1,13 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.9';
-import { install as installCheck } from './check.js?v=0.3.9';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.9';
-import { install as installGood } from './good.js?v=0.3.9';
-import { install as installGate } from './gate.js?v=0.3.9';
-import { install as installStats } from './stats.js?v=0.3.9';
-import { install as installMyclass } from './myclass.js?v=0.3.9';
-import { install as installStudent } from './student.js?v=0.3.9';
-import { install as installStaff } from './staff.js?v=0.3.9';
+import { install } from './school.js?v=0.3.11';
+import { install as installCheck } from './check.js?v=0.3.11';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.11';
+import { install as installGood } from './good.js?v=0.3.11';
+import { install as installGate } from './gate.js?v=0.3.11';
+import { install as installStats } from './stats.js?v=0.3.11';
+import { install as installMyclass } from './myclass.js?v=0.3.11';
+import { install as installStudent } from './student.js?v=0.3.11';
+import { install as installStaff } from './staff.js?v=0.3.11';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -699,6 +699,7 @@ async function route() {
     scrollTo(0, 0);
   } catch (e) {
     if (e.status === 401) { state.me = null; return pages.login(params); }
+    if (e.status === 403) { app.innerHTML = `<div class="card no-perm"><div class="np-ic">🔒</div><b>หน้านี้ยังไม่เปิดให้บัญชีของท่าน</b><p class="muted">${esc(e.message)}</p><p class="muted small">ถ้าต้องใช้งาน แจ้งผู้ดูแลระบบให้กำหนดบทบาทที่เมนู จัดการ → ตั้งค่าบทบาท</p><a class="btn" href="#/home">กลับหน้าแรก</a></div>`; return; }
     app.innerHTML = `<div class="card"><p class="err">${esc(e.message)}</p><button onclick="location.reload()">ลองใหม่</button></div>`;
   }
 }

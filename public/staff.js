@@ -16,6 +16,84 @@ const short = (n) => String(n || '').replace(/^(นาย|นางสาว|น
 export function install(x) {
   const { pages, GET, api, $, esc, toast, app, state, todayTH } = x;
 
+  // ---------- รูป / PDF รายการสอนแทน สำหรับส่งในกลุ่มไลน์ (แบบปุ่ม "รูป/PDF แชร์" ของระบบเดิม) ----------
+  const LONG_M = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+  const LONG_D = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+  const longDate = (d) => { const [y, m, dd] = d.split('-').map(Number); return `วัน${LONG_D[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]}ที่ ${dd} ${LONG_M[m - 1]} พ.ศ. ${y + 543}`; };
+  function subDoc(date, subs, away, group) {
+    const W = 1240, pad = 56, font = getComputedStyle(document.body).fontFamily || 'sans-serif';
+    const cols = [['คาบ', 90], ['ห้อง', 120], ['วิชา', 230], ['ครูที่ไม่อยู่', 250], ['ครูผู้สอนแทน', 250], ['หมายเหตุ', W - pad * 2 - 940]];
+    const rowH = 52;
+    const awayH = away.length ? 76 + away.length * 34 : 0;
+    const H = 250 + awayH + (subs.length + 1) * rowH + 110;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const fit = (t, w) => { t = String(t ?? ''); if (g.measureText(t).width <= w) return t; while (t && g.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#6d28d9'; g.fillRect(0, 0, W, 14);
+    g.textAlign = 'center'; g.fillStyle = '#1e1b4b';
+    g.font = `700 46px ${font}`; g.fillText('รายการครูสอนแทน', W / 2, 92);
+    g.font = `600 30px ${font}`; g.fillStyle = '#334155'; g.fillText(state.settings?.school?.name || '', W / 2, 140);
+    g.font = `500 28px ${font}`; g.fillStyle = '#6d28d9'; g.fillText(longDate(date) + (group ? ` · ${group}` : ''), W / 2, 184);
+    let y = 230;
+    g.textAlign = 'left';
+    if (away.length) {
+      g.fillStyle = '#fffbeb'; g.strokeStyle = '#fcd34d'; g.lineWidth = 2;
+      g.beginPath(); g.roundRect(pad, y, W - pad * 2, awayH - 16, 14); g.fill(); g.stroke();
+      g.fillStyle = '#92400e'; g.font = `700 26px ${font}`; g.fillText(`ครูที่ไม่อยู่วันนี้ ${away.length} คน`, pad + 20, y + 38);
+      g.font = `400 24px ${font}`; g.fillStyle = '#334155';
+      away.forEach((l, i) => g.fillText(fit(`• ${l.name}  ${l.kind} · ${l.topic}${l.slots.length ? ` (คาบ ${l.slots.join(',')})` : ''}`, W - pad * 2 - 40), pad + 20, y + 80 + i * 34));
+      y += awayH;
+    }
+    const x0 = [pad];
+    cols.forEach(([, w]) => x0.push(x0[x0.length - 1] + w));
+    g.fillStyle = '#ede9fe'; g.fillRect(pad, y, W - pad * 2, rowH);
+    g.fillStyle = '#4c1d95'; g.font = `700 24px ${font}`;
+    cols.forEach(([t], i) => g.fillText(t, x0[i] + 12, y + 34));
+    y += rowH;
+    g.font = `400 24px ${font}`;
+    subs.forEach((r, i) => {
+      if (i % 2) { g.fillStyle = '#faf5ff'; g.fillRect(pad, y, W - pad * 2, rowH); }
+      g.fillStyle = '#0f172a';
+      const cells = [r.slot, r.room, `${r.subject_code || ''} ${r.subject_name || ''}`.trim(), short(r.owner_name), short(r.sub_name), r.note || ''];
+      cells.forEach((t, k) => { g.font = `${k === 4 ? 700 : 400} 24px ${font}`; g.fillText(fit(t, cols[k][1] - 20), x0[k] + 12, y + 34); });
+      g.strokeStyle = '#e9d5ff'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad, y + rowH); g.lineTo(W - pad, y + rowH); g.stroke();
+      y += rowH;
+    });
+    if (!subs.length) { g.fillStyle = '#64748b'; g.fillText('ไม่มีรายการสอนแทน', pad + 12, y + 34); }
+    g.fillStyle = '#94a3b8'; g.font = `400 20px ${font}`; g.textAlign = 'right';
+    g.fillText(`รวม ${subs.length} คาบ · พิมพ์จากระบบ Actions เมื่อ ${new Date().toLocaleString('th-TH')}`, W - pad, H - 40);
+    const url = c.toDataURL('image/png');
+    const name = `สอนแทน-${date}.png`;
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet sf-doc" role="dialog" aria-modal="true"><div class="grab"></div><b>รูปรายการสอนแทน</b>
+      <img src="${url}" alt="รายการสอนแทน">
+      <div class="sf-doc-b"><a class="btn" href="${url}" download="${esc(name)}">⬇️ บันทึกรูป</a>${navigator.canShare ? '<button type="button" id="sdShare">📤 แชร์</button>' : ''}<button type="button" class="ghost" id="sdPrint">🖨️ พิมพ์ / PDF</button><button type="button" class="ghost" id="sdX">ปิด</button></div></div>`;
+    bg.addEventListener('click', (e) => { if (e.target === bg) bg.remove(); });
+    document.body.appendChild(bg);
+    bg.querySelector('#sdX').onclick = () => bg.remove();
+    bg.querySelector('#sdPrint').onclick = () => {
+      const f = document.createElement('iframe');
+      f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+      document.body.appendChild(f);
+      f.contentDocument.write(`<html><head><title>${esc(name.replace('.png', ''))}</title><style>@page{size:A4;margin:10mm}body{margin:0}img{width:100%}</style></head><body><img src="${url}"></body></html>`);
+      f.contentDocument.close();
+      f.contentWindow.onload = () => { f.contentWindow.print(); setTimeout(() => f.remove(), 2000); };
+      setTimeout(() => { try { f.contentWindow.print(); } catch {} }, 600);
+    };
+    const sh = bg.querySelector('#sdShare');
+    if (sh) sh.onclick = async () => {
+      try {
+        const blob = await (await fetch(url)).blob();
+        const file = new File([blob], name, { type: 'image/png' });
+        if (!navigator.canShare({ files: [file] })) return toast('อุปกรณ์นี้แชร์รูปไม่ได้ ใช้ปุ่มบันทึกรูปแทน');
+        await navigator.share({ files: [file], title: 'รายการครูสอนแทน' });
+      } catch (e) { if (e.name !== 'AbortError') toast('แชร์ไม่สำเร็จ'); }
+    };
+  }
+
   // ======================= สอนแทน =======================
   pages.subs = async (params) => {
     const t = params.get('t') || 'all';
@@ -60,10 +138,11 @@ export function install(x) {
           ${r.note ? `<div class="muted small">${esc(r.note)}</div>` : ''}</div>`).join('')}</div>`).join('') || '<div class="card empty">ไม่มีรายการสอนแทนในวันนี้</div>'}`;
     };
     body.innerHTML = `<div class="sf-date"><a href="#/subs?d=${addDays(date, -1)}" class="sf-nb">‹</a><input type="date" id="sfD" value="${date}"><a href="#/subs?d=${addDays(date, 1)}" class="sf-nb">›</a><a href="#/subs" class="sf-today">วันนี้</a></div>
-      <div class="sf-date"><select id="sfG"><option value="">ทุกกลุ่มสาระ</option>${groups.map((g) => `<option>${esc(g)}</option>`).join('')}</select></div>
+      <div class="sf-date"><select id="sfG"><option value="">ทุกกลุ่มสาระ</option>${groups.map((g) => `<option>${esc(g)}</option>`).join('')}</select><button type="button" class="sf-share" id="sfDoc">🖼️ รูป/PDF แชร์</button></div>
       <div class="muted small" style="margin:2px 4px 8px">${esc(thD(date))}</div><div id="sfList"></div>`;
     $('#sfD').onchange = (e) => e.target.value && (location.hash = `#/subs?d=${e.target.value}`);
     $('#sfG').onchange = draw;
+    $('#sfDoc').onclick = () => { const g = $('#sfG').value; subDoc(date, b.subs.filter((r) => !g || r.grp === g), b.away.filter((r) => !g || r.grp === g), g); };
     draw();
   };
 
@@ -86,6 +165,9 @@ export function install(x) {
     const needs = () => S.timetable.filter((e) => e.t === absent).sort((a, b) => a.slot - b.slot);
     const done = (e) => S.subs.find((r) => r.owner_id === absent && r.slot === e.slot && r.classroom_id === e.cid);
     const groups = () => [...new Set(S.teachers.map((t) => t.grp).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+    // ระเบียบ: ลากิจ / ไปราชการ ต้องให้ครูต่างกลุ่มสาระสอนแทน
+    const ruleLeave = () => S.leaves.find((l) => l.user_id === absent && l.from_date <= S.date && l.to_date >= S.date && (S.other_group_kinds || []).includes(l.kind));
+    const sameGrpBlocked = (t) => { const a = tById().get(absent); return !!(ruleLeave() && a?.grp && t.grp === a.grp); };
 
     const reload = async () => { S = await GET(`/api/subs/setup?date=${date}`); pick = {}; off = {}; draw(); };
     const suggest = () => {
@@ -94,8 +176,9 @@ export function install(x) {
         if (done(e)) continue;
         const k = `${e.slot}|${e.cid}`;
         const ownG = tById().get(absent)?.grp;
-        const free = S.teachers.filter((t) => t.id !== absent && stateOf(t.id, e.slot) === 'free' && !taken.has(`${t.id}|${e.slot}`))
-          .sort((a, b) => (b.grp === ownG) - (a.grp === ownG) || (S.counts[a.id] || 0) - (S.counts[b.id] || 0) || a.name.localeCompare(b.name, 'th'));
+        const other = !!ruleLeave();
+        const free = S.teachers.filter((t) => t.id !== absent && stateOf(t.id, e.slot) === 'free' && !taken.has(`${t.id}|${e.slot}`) && !sameGrpBlocked(t))
+          .sort((a, b) => (other ? 0 : (b.grp === ownG) - (a.grp === ownG)) || (S.counts[a.id] || 0) - (S.counts[b.id] || 0) || a.name.localeCompare(b.name, 'th'));
         if (free[0]) { pick[k] = free[0].id; taken.add(`${free[0].id}|${e.slot}`); }
       }
       draw();
@@ -108,16 +191,16 @@ export function install(x) {
       const absList = S.teachers.filter((t) => allowed(t) && (!grp || t.grp === grp) && (!q || (t.name + (t.code || '')).toLowerCase().includes(q.toLowerCase())))
         .sort((a, b) => (!!awayOf(b.id) - !!awayOf(a.id)) || a.name.localeCompare(b.name, 'th'));
       const lv = abs && S.leaves.filter((l) => l.user_id === absent);
-      const sg = subGrp ?? (abs?.grp || '');
+      const sg = subGrp ?? (ruleLeave() ? '' : abs?.grp || '');
       const gridT = S.teachers.filter((t) => t.id !== absent && (!sg || t.grp === sg));
       const needSlots = new Set(needs().filter((e) => !done(e)).map((e) => e.slot));
       const opt = (e) => {
         const k = `${e.slot}|${e.cid}`;
         const list = S.teachers.filter((t) => t.id !== absent && (!sg || t.grp === sg || pick[k] === t.id))
-          .map((t) => ({ t, st: stateOf(t.id, e.slot) }))
-          .sort((a, b) => (a.st === 'free' ? 0 : 1) - (b.st === 'free' ? 0 : 1) || (S.counts[a.t.id] || 0) - (S.counts[b.t.id] || 0) || a.t.name.localeCompare(b.t.name, 'th'));
+          .map((t) => ({ t, st: stateOf(t.id, e.slot), same: sameGrpBlocked(t) }))
+          .sort((a, b) => a.same - b.same || (a.st === 'free' ? 0 : 1) - (b.st === 'free' ? 0 : 1) || (S.counts[a.t.id] || 0) - (S.counts[b.t.id] || 0) || a.t.name.localeCompare(b.t.name, 'th'));
         const lab = { free: 'ว่าง', teach: 'ติดสอน', subbing: 'สอนแทนอยู่แล้ว', away: 'ลา/ราชการ' };
-        return `<select data-k="${k}"><option value="">— เลือกครูผู้สอนแทน —</option>${list.map(({ t, st }) => `<option value="${t.id}" ${pick[k] === t.id ? 'selected' : ''} ${st === 'away' ? 'disabled' : ''}>${st === 'free' ? '🟢' : st === 'away' ? '🔴' : '🔵'} ${esc(short(t.name))} · ${lab[st]}${S.counts[t.id] ? ` · เดือนนี้ ${S.counts[t.id]}` : ''}</option>`).join('')}</select>`;
+        return `<select data-k="${k}"><option value="">— เลือกครูผู้สอนแทน —</option>${list.map(({ t, st, same }) => `<option value="${t.id}" ${pick[k] === t.id ? 'selected' : ''} ${st === 'away' ? 'disabled' : ''}>${same ? '⚠️' : st === 'free' ? '🟢' : st === 'away' ? '🔴' : '🔵'} ${esc(short(t.name))} · ${lab[st]}${same ? ' · กลุ่มสาระเดียวกัน' : ''}${S.counts[t.id] ? ` · เดือนนี้ ${S.counts[t.id]}` : ''}</option>`).join('')}</select>`;
       };
       app.innerHTML = `<div class="sf">
         <div class="sf-bar violet"><a href="#/subs?d=${date}" class="sf-hbtn">‹ กลับ</a><b>จัดครูสอนแทน</b><button type="button" class="sf-hbtn" id="rl">⟳</button></div>
@@ -127,6 +210,7 @@ export function install(x) {
           <label>ครูที่ไม่อยู่ <input id="aQ" class="sf-q" placeholder="ค้นหาชื่อครู" value="${esc(q)}"></label>
           <select id="aU"><option value="">— เลือกครู —</option>${absList.map((t) => `<option value="${t.id}" ${t.id === absent ? 'selected' : ''}>${awayOf(t.id) ? '✈️ ' : ''}${esc(t.name)}${t.grp ? ` (${esc(t.grp)})` : ''}</option>`).join('')}</select>
           ${lv && lv.length ? `<div class="sf-leave">${lv.map((l) => `<div>✈️ <b>${esc(l.kind)}</b> ${esc(l.topic)} · ${esc(range(l.from_date, l.to_date))}${l.slots.length ? ` · คาบ ${l.slots.join(',')}` : ''} ${lpill(l.status)}</div>`).join('')}</div>` : ''}
+          ${abs && ruleLeave() ? `<div class="sf-rule">ระเบียบโรงเรียน: ${esc(ruleLeave().kind)} ต้องให้ครู<b>ต่างกลุ่มสาระ</b>สอนแทน (ผังครูแสดงทุกกลุ่มสาระ และ "แนะนำครูให้" จะไม่เลือกครูกลุ่มสาระ${esc(abs.grp || '')})</div>` : ''}
           ${S.holiday ? `<div class="sf-hol">วันนี้เป็นวันหยุด: ${esc(S.holiday)}</div>` : ''}
           ${S.weekday > 5 ? '<div class="sf-hol">วันเสาร์-อาทิตย์ไม่มีคาบเรียน</div>' : ''}
         </div>
@@ -140,7 +224,7 @@ export function install(x) {
             const st = stateOf(t.id, s.slot);
             const e = teachAt(t.id, s.slot);
             const chosen = Object.entries(pick).some(([k, v]) => v === t.id && Number(k.split('|')[0]) === s.slot);
-            return `<td class="${st} ${chosen ? 'chosen' : ''}" ${st === 'free' && needSlots.has(s.slot) ? `data-t="${t.id}" data-s="${s.slot}"` : ''}>${st === 'teach' ? esc(e.room) : st === 'subbing' ? 'แทน' : st === 'away' ? 'ไม่อยู่' : chosen ? '✓' : ''}</td>`;
+            return `<td class="${st} ${chosen ? 'chosen' : ''}" ${st === 'free' && needSlots.has(s.slot) && !sameGrpBlocked(t) ? `data-t="${t.id}" data-s="${s.slot}"` : ''}>${st === 'teach' ? esc(e.room) : st === 'subbing' ? 'แทน' : st === 'away' ? 'ไม่อยู่' : chosen ? '✓' : ''}</td>`;
           }).join('')}</tr>`).join('') || `<tr><td colspan="${S.slots.length + 1}" class="muted">ไม่มีครูในกลุ่มสาระนี้</td></tr>`}</tbody></table></div>
         </div>
         <div class="card">
@@ -156,7 +240,7 @@ export function install(x) {
           <textarea id="aN" rows="2" maxlength="200" placeholder="หมายเหตุ (ไม่บังคับ) เช่น ลาป่วย / งานที่มอบหมาย"></textarea>
           <button type="button" id="aSave" class="sf-big">มอบหมายครูสอนแทน</button>
         </div>` : '<div class="card muted">เลือกวันที่และครูที่ไม่อยู่ ระบบจะแสดงคาบสอนของครูคนนั้นในวันดังกล่าว</div>'}
-        <div class="card"><div class="sf-ch"><b>รายการสอนแทนของวันนี้</b><span class="muted small">ครูผู้สอนแทนเห็นแจ้งเตือนเมื่อเข้าระบบ</span></div>
+        <div class="card"><div class="sf-ch"><b>รายการสอนแทนของวันนี้</b><button type="button" class="sf-share" id="aDoc">🖼️ รูป/PDF แชร์</button></div><p class="muted small" style="margin:0 0 4px">ครูผู้สอนแทนเห็นแจ้งเตือนเมื่อเข้าระบบ</p>
           ${S.subs.map((r) => `<div class="sf-row"><div><b>คาบ ${r.slot} · ${esc(r.room)}</b> ${spill(r.status)} ${r.seen_at ? '<span class="sf-seen">✓ รับทราบ</span>' : ''}</div>
             <div class="small">${esc(short(r.owner_name))} <span class="sf-arr">➜</span> <b>${esc(short(r.sub_name))}</b>${r.note ? ` · ${esc(r.note)}` : ''}</div>
             ${!S.scope || S.scope.includes(r.grp) ? `<button type="button" class="link" data-cancel="${r.id}">ยกเลิก</button>` : ''}</div>`).join('') || '<p class="muted">ยังไม่มี</p>'}</div>
@@ -183,7 +267,8 @@ export function install(x) {
       $('#aSave').onclick = () => save(false);
       bindCancel();
     };
-    const bindCancel = () => app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = async () => {
+    const bindDoc = () => { const b = $('#aDoc'); if (b) b.onclick = () => subDoc(date, S.subs, S.leaves.filter((l) => l.from_date <= date && l.to_date >= date), S.scope ? S.scope[0] : ''); };
+    const bindCancel = () => bindDoc() || app.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = async () => {
       if (!confirm('ยกเลิกการมอบหมายรายการนี้?')) return;
       try { await api('DELETE', `/api/subs/${b.dataset.cancel}`); toast('ยกเลิกแล้ว'); reload(); } catch (e) { toast(e.message); }
     }));
