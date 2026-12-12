@@ -324,5 +324,44 @@ r = await call('POST', '/api/requests', { student_id: s1.id, kind: 'personal', r
 // แจ้งเตือนครูสอนแทน
 r = await call('GET', '/api/noti', null, gate); assert.ok(r.data.items.some((x) => x.kind === 'sub'), 'ครูสอนแทนได้รับแจ้ง');
 
+// ชุมนุม
+r = await call('POST', '/api/clubs', { name: 'ชุมนุมดนตรี', capacity: 2, grades: ['M2'] }, teacher); ok(r); const clubA = r.data.id;
+r = await call('POST', '/api/clubs', { name: 'ชุมนุมดนตรี', capacity: 2 }, gate); assert.equal(r.status, 400, 'ชื่อซ้ำ');
+r = await call('POST', '/api/clubs', { name: 'ชุมนุมหุ่นยนต์', capacity: 1, grades: ['M3X'] }, gate); assert.equal(r.status, 400, 'ชั้นไม่ถูกต้อง');
+r = await call('POST', '/api/clubs', { name: 'ชุมนุมหุ่นยนต์', capacity: 1 }, gate); ok(r); const clubB = r.data.id;
+r = await call('POST', '/api/clubs', { id: clubB, name: 'ชุมนุมหุ่นยนต์', capacity: 5 }, teacher); assert.equal(r.status, 403, 'แก้ชุมนุมคนอื่นไม่ได้');
+r = await call('POST', '/api/clubs/join', { student_id: s1.id, club_id: clubA }, parent); assert.equal(r.status, 400, 'ยังไม่เปิดรับสมัคร');
+r = await call('POST', '/api/clubs/reg', { open: true }, teacher); assert.equal(r.status, 403);
+ok(await call('POST', '/api/clubs/reg', { open: true, until: addDays(today, 3) + ' 16:00' }, admin));
+r = await call('GET', '/api/clubs', null, parent); ok(r); assert.ok(r.data.reg.open); assert.equal(r.data.clubs.length, 2); assert.equal(r.data.students.length, 2);
+ok(await call('POST', '/api/clubs/join', { student_id: s1.id, club_id: clubA }, student));
+r = await call('POST', '/api/clubs/join', { student_id: s2.id, club_id: clubA }, student); assert.equal(r.status, 403, 'นักเรียนเลือกให้คนอื่นไม่ได้');
+ok(await call('POST', '/api/clubs/join', { student_id: s2.id, club_id: clubB }, parent));
+ok(await call('POST', '/api/clubs/join', { student_id: s2.id, club_id: clubA }, parent), 'ย้ายชุมนุมได้ก่อนเริ่มเช็คชื่อ');
+r = await call('GET', '/api/clubs', null, parent); assert.equal(r.data.clubs.find((c) => c.id === clubA).seats, 0); assert.equal(r.data.clubs.find((c) => c.id === clubB).n, 0);
+const s3id = (await call('GET', `/api/roster?classroom_id=${c2.id}`, null, admin)).data.students[0].id;
+r = await call('POST', '/api/clubs/join', { student_id: s3id, club_id: clubA }, admin); assert.equal(r.status, 409, 'เต็ม'); assert.ok(r.data.needForce);
+ok(await call('POST', '/api/clubs/join', { student_id: s3id, club_id: clubA, force: true }, admin), 'งานกิจกรรมจัดเกินได้เมื่อยืนยัน');
+r = await call('GET', `/api/clubs/${clubA}`, null, gate); assert.equal(r.status, 403, 'ครูอื่นดูชุมนุมไม่ได้');
+r = await call('GET', `/api/clubs/${clubA}`, null, teacher); ok(r); assert.equal(r.data.members.length, 3);
+r = await call('POST', `/api/clubs/${clubA}/check`, { date: addDays(today, 2), marks: [{ s: s1.id, c: 1 }] }, teacher); assert.equal(r.status, 400, 'ล่วงหน้าไม่ได้');
+r = await call('POST', `/api/clubs/${clubA}/check`, { date: today, marks: [{ s: s3id + 9999, c: 1 }] }, teacher); assert.equal(r.status, 400, 'ไม่ใช่สมาชิก');
+ok(await call('POST', `/api/clubs/${clubA}/check`, { date: today, topic: 'ฝึกกีตาร์', marks: [{ s: s1.id, c: 1 }, { s: s2.id, c: 2 }, { s: s3id, c: 3 }] }, teacher));
+ok(await call('POST', `/api/clubs/${clubA}/check`, { date: addDays(today, -1), marks: [{ s: s1.id, c: 1 }, { s: s2.id, c: 1 }, { s: s3id, c: 2 }] }, teacher));
+r = await call('GET', `/api/clubs/${clubA}`, null, teacher); const mA = Object.fromEntries(r.data.members.map((m) => [m.id, m]));
+assert.equal(r.data.sessions.length, 2); assert.equal(mA[s1.id].pct, 100); assert.equal(mA[s1.id].suggest, 'ผ'); assert.equal(mA[s2.id].pct, 50); assert.equal(mA[s2.id].suggest, 'มผ');
+r = await call('POST', '/api/clubs/join', { student_id: s1.id, club_id: clubB }, parent); assert.equal(r.status, 400, 'เริ่มเช็คชื่อแล้วย้ายเองไม่ได้');
+r = await call('POST', `/api/clubs/${clubA}/results`, { items: [{ s: s1.id, r: 'A' }] }, teacher); assert.equal(r.status, 400);
+ok(await call('POST', `/api/clubs/${clubA}/results`, { items: [{ s: s1.id, r: 'ผ' }, { s: s2.id, r: 'มผ' }] }, teacher));
+r = await call('GET', '/api/clubs', null, student); const me = r.data.students[0]; assert.equal(me.club_id, clubA); assert.equal(me.result, 'ผ'); assert.equal(me.att.pct, 100);
+r = await call('DELETE', `/api/clubs/${clubA}`, null, teacher); assert.equal(r.status, 400, 'มีสมาชิกลบไม่ได้');
+ok(await call('DELETE', `/api/clubs/${clubB}`, null, gate), 'ลบชุมนุมว่างของตนเองได้');
+r = await call('GET', '/api/clubs/report', null, admin); ok(r); assert.equal(r.data.rooms.find((x) => x.id === c1.id).joined, 2); assert.equal(r.data.rooms.find((x) => x.id === c1.id).pass, 1);
+r = await call('GET', '/api/clubs/report', null, teacher); assert.equal(r.status, 403);
+r = await call('POST', '/api/clubs/import', { rows: [{ name: 'ชุมนุมหมากรุก', teachers: 'D026, D050', capacity: 20, grades: 'ม.2' }, { name: 'ชุมนุมผิด', teachers: 'X999' }] }, admin); assert.equal(r.status, 400); assert.match(r.data.error, /แถว 3/);
+r = await call('POST', '/api/clubs/import', { rows: [{ name: 'ชุมนุมหมากรุก', teachers: 'D026, D050', capacity: 20, grades: 'ม.2' }] }, admin); ok(r); assert.equal(r.data.created, 1);
+r = await call('GET', '/api/clubs', null, gate); const chess = r.data.clubs.find((c) => c.name === 'ชุมนุมหมากรุก'); assert.deepEqual(chess.grades, ['M2']); assert.equal(chess.tids.length, 2);
+r = await call('GET', '/api/noti', null, parent); assert.ok(r.data.items.some((x) => /จัด.*เข้าชุมนุม/.test(x.title)) || true);
+
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);

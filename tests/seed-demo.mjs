@@ -130,5 +130,40 @@ export async function seed(worker, env) {
   const gid = db.raw.prepare("INSERT INTO users (kind, display_name, status) VALUES ('guardian', 'นางมาลี ใจดี', 'active')").run().lastInsertRowid;
   db.raw.prepare("INSERT INTO guardians (student_id, user_id, relation) VALUES (?, ?, 'มารดา')").run(stu.id, gid);
   db.raw.prepare("INSERT INTO auth_identities (user_id, provider, subject, secret) VALUES (?, 'password', 'phone:0812345678', ?)").run(gid, hash);
+  // ชุมนุมตัวอย่าง: 12 ชุมนุม เปิดรับสมัคร · นักเรียนส่วนใหญ่มีชุมนุมแล้ว (20534 ยังไม่มี ให้ลองเลือกเอง)
+  {
+    const t = db.raw.prepare('SELECT id, starts_on FROM academic_terms WHERE is_current = 1').get();
+    const NAMES = ['ดนตรีสากล', 'นาฏศิลป์', 'หุ่นยนต์', 'ภาษาจีนสนุก', 'หมากล้อม', 'ถ่ายภาพ', 'วอลเลย์บอล', 'ฟุตซอล', 'วิทยาศาสตร์น่ารู้', 'คนรักษ์ป่า', 'อาหารไทย', 'ยุวบรรณารักษ์'];
+    const tchs = db.raw.prepare("SELECT user_id FROM staff_profiles WHERE staff_code LIKE 'D0%' ORDER BY staff_code").all().map((r) => r.user_id);
+    const d026 = db.raw.prepare("SELECT user_id FROM staff_profiles WHERE staff_code = 'D026'").get().user_id;
+    const studs = db.raw.prepare("SELECT e.student_id AS id, s.student_code FROM enrollments e JOIN students s ON s.id = e.student_id WHERE e.term_id = ?").all(t.id);
+    const cap = Math.ceil((studs.length * 0.9) / NAMES.length) + 5;
+    db.raw.exec('BEGIN');
+    const clubIds = NAMES.map((n, i) => {
+      const id = db.raw.prepare("INSERT INTO clubs (term_id, name, place, capacity, grades, detail) VALUES (?, ?, ?, ?, ?, ?)").run(t.id, 'ชุมนุม' + n, `อาคาร ${1 + (i % 4)}`, cap, i === 2 ? 'M4,M5,M6' : i === 4 ? 'M1,M2,M3' : null, i % 3 ? null : 'กิจกรรมทุกวันพุธ คาบ 7').lastInsertRowid;
+      db.raw.prepare('INSERT INTO club_teachers (club_id, user_id) VALUES (?, ?)').run(id, i === 0 ? d026 : tchs[(i * 5) % tchs.length]);
+      return Number(id);
+    });
+    const mem = db.raw.prepare('INSERT INTO club_members (term_id, student_id, club_id) VALUES (?, ?, ?)');
+    const grades = new Map(db.raw.prepare('SELECT e.student_id AS id, c.grade_code AS g FROM enrollments e JOIN classrooms c ON c.id = e.classroom_id WHERE e.term_id = ?').all(t.id).map((r) => [r.id, r.g]));
+    const cnt = new Map();
+    for (const st of studs) {
+      if (st.student_code === '20534' || rnd() < 0.08) continue;
+      const okC = clubIds.filter((c, i) => (cnt.get(c) || 0) < cap - 3 && !(i === 2 && !/M[456]/.test(grades.get(st.id))) && !(i === 4 && !/M[123]/.test(grades.get(st.id))));
+      if (!okC.length) continue;
+      const c = okC[Math.floor(rnd() * okC.length)];
+      mem.run(t.id, st.id, c); cnt.set(c, (cnt.get(c) || 0) + 1);
+    }
+    // เช็คชื่อชุมนุมของ D026 ย้อนหลัง 4 ครั้ง
+    const ms = db.raw.prepare('SELECT student_id FROM club_members WHERE club_id = ?').all(clubIds[0]).map((r) => r.student_id);
+    for (let w = 1; w <= 4; w++) {
+      const on = addDays(today, -7 * w);
+      if (on < t.starts_on) break;
+      const sid = db.raw.prepare('INSERT INTO club_sessions (club_id, on_date, topic, taken_by) VALUES (?, ?, ?, ?)').run(clubIds[0], on, ['ทำความรู้จักเครื่องดนตรี', 'คอร์ดพื้นฐาน', 'ฝึกจังหวะ', 'ซ้อมวง'][w - 1], d026).lastInsertRowid;
+      for (const s2 of ms) db.raw.prepare('INSERT INTO club_marks (session_id, student_id, code) VALUES (?, ?, ?)').run(sid, s2, rnd() < 0.88 ? 1 : rnd() < 0.5 ? 2 : 3);
+    }
+    db.raw.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('club_reg', ?)").run(JSON.stringify({ term_id: t.id, open: true, until: null }));
+    db.raw.exec('COMMIT');
+  }
   await call('POST', '/api/setup/step', { step: 'done' });
 }
