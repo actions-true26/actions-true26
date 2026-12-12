@@ -363,5 +363,53 @@ r = await call('POST', '/api/clubs/import', { rows: [{ name: 'ชุมนุม
 r = await call('GET', '/api/clubs', null, gate); const chess = r.data.clubs.find((c) => c.name === 'ชุมนุมหมากรุก'); assert.deepEqual(chess.grades, ['M2']); assert.equal(chess.tids.length, 2);
 r = await call('GET', '/api/noti', null, parent); assert.ok(r.data.items.some((x) => /จัด.*เข้าชุมนุม/.test(x.title)) || true);
 
+// ส่งออก SGS
+r = await call('GET', `/api/scores/sgs?sub=${crs.sub}&cid=${crs.cid}`, null, gate); assert.equal(r.status, 403, 'ครูที่ไม่ได้สอนส่งออกไม่ได้');
+r = await call('GET', '/api/scores/sgs', null, teacher); assert.equal(r.status, 403, 'ครูส่งออกทั้งโรงเรียนไม่ได้');
+r = await call('GET', `/api/scores/sgs?sub=${crs.sub}&cid=${crs.cid}`, null, teacher); ok(r);
+{
+  const c = r.data.courses[0]; const row = c.rows.find((x) => x.code === '40534');
+  const cr = (await call('GET', `/api/scores/course?${cq}`, null, teacher)).data.students.find((x) => x.code === '40534');
+  assert.equal(row.total, cr.total); assert.equal(row.grade, cr.grade);
+  assert.equal(Math.round(((row.before || 0) + (row.mid || 0) + (row.after || 0) + (row.final || 0)) * 100) / 100, row.total, 'ผลรวม 4 กลุ่มเท่าคะแนนรวม');
+  assert.equal(c.max.before + c.max.mid + c.max.after + c.max.final, cr.max);
+}
+r = await call('GET', '/api/scores/sgs', null, admin); ok(r); assert.ok(r.data.courses.length >= 1);
+r = await call('GET', '/api/scores/sgs?approved=1', null, admin); ok(r); assert.ok(r.data.courses.every((c) => c.approved));
+// งานทะเบียน: ค้นหา · เปลี่ยนสถานะ · นำเข้าเทียบข้อมูลเดิม
+r = await call('GET', '/api/reg/students?q=ภูมิ', null, admin); ok(r); assert.equal(r.data.students.length, 1);
+r = await call('GET', '/api/reg/students', null, teacher); assert.equal(r.status, 403);
+const sNon = (await call('GET', '/api/reg/students?q=40601', null, admin)).data.students[0];
+r = await call('POST', `/api/reg/students/${sNon.id}/status`, { status: 'xx' }, admin); assert.equal(r.status, 400);
+ok(await call('POST', `/api/reg/students/${sNon.id}/status`, { status: 'moved', note: 'ย้ายไป รร.อื่น' }, admin));
+r = await call('GET', `/api/roster?classroom_id=${c2.id}`, null, admin); assert.ok(!r.data.students.some((x) => x.id === sNon.id), 'ย้ายออกแล้วไม่อยู่ในรายชื่อห้อง');
+r = await call('POST', '/api/admin/import/students', { term_id: termId, dry_run: true, rows: [
+  { student_code: '40534', first_name: 'ภูมิ', last_name: 'ใจดี', class: 'ม.2/2', number: 3 },
+  { student_code: '40601', first_name: 'นนท์', last_name: 'มีสุข', class: 'ม.2/2', number: 1 },
+  { student_code: '40999', first_name: 'ใหม่', last_name: 'มาเรียน', class: 'ม.2/1', number: 9 },
+] }, admin); ok(r);
+assert.equal(r.data.diff.added, 1); assert.equal(r.data.diff.moved_n, 1); assert.equal(r.data.diff.back, 1);
+assert.deepEqual(r.data.diff.missing.map((m) => m.code), ['40535'], 'คนที่ไม่อยู่ในไฟล์');
+assert.equal(r.data.diff.rooms, 2);
+const missId = r.data.diff.missing[0].id;
+r = await call('POST', '/api/admin/import/students', { term_id: termId, missing_ids: [missId, 999999], rows: [
+  { student_code: '40534', first_name: 'ภูมิ', last_name: 'ใจดี', class: 'ม.2/1', number: 1 },
+  { student_code: '40601', first_name: 'นนท์', last_name: 'มีสุข', class: 'ม.2/2', number: 1 },
+] }, admin); ok(r); assert.equal(r.data.marked_moved, 1);
+r = await call('GET', '/api/reg/students?q=4', null, admin); const st = Object.fromEntries(r.data.students.map((x) => [x.code, x.status]));
+assert.equal(st['40535'], 'moved'); assert.equal(st['40601'], 'active', 'กลับมาเรียนเมื่ออยู่ในไฟล์');
+ok(await call('GET', '/api/me', null, student));
+ok(await call('POST', `/api/reg/students/${s1.id}/status`, { status: 'graduated' }, admin));
+r = await call('GET', '/api/me', null, student); assert.equal(r.status, 401, 'จบการศึกษาแล้วบัญชีนักเรียนใช้ไม่ได้');
+r = await call('GET', '/api/me', null, parent); ok(r, 'ผู้ปกครองยังเข้าได้');
+ok(await call('POST', `/api/reg/students/${s1.id}/status`, { status: 'active' }, admin));
+ok(await call('GET', '/api/me', null, student), 'กลับมาเรียนเข้าได้อีก');
+ok(await call('POST', `/api/reg/students/${missId}/status`, { status: 'active' }, admin), 'คืนสถานะ');
+// ไฟล์เฉพาะห้อง ม.2/2 ไม่ทำให้คนห้อง ม.2/1 เป็น "ไม่อยู่ในไฟล์" · ไม่มีเลขที่ = คงเลขที่เดิม
+r = await call('POST', '/api/admin/import/students', { term_id: termId, dry_run: true, rows: [{ student_code: '40601', first_name: 'นนท์', last_name: 'มีสุข', class: 'ม.2/2' }] }, admin); ok(r);
+assert.equal(r.data.diff.missing_n, 0); assert.equal(r.data.diff.rooms, 1);
+ok(await call('POST', '/api/admin/import/students', { term_id: termId, rows: [{ student_code: '40601', first_name: 'นนท์', last_name: 'มีสุข', class: 'ม.2/2' }] }, admin));
+assert.equal(DB.raw.prepare("SELECT e.number FROM enrollments e JOIN students s ON s.id = e.student_id WHERE s.student_code = '40601'").get().number, 1, 'คงเลขที่เดิม');
+
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
