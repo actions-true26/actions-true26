@@ -11,6 +11,7 @@ import * as sc from './school.js';
 import * as sf from './staffing.js';
 import * as score from './score.js';
 import * as rq from './requests.js';
+import * as club from './clubs.js';
 
 const routes = [
   // สาธารณะ
@@ -80,6 +81,18 @@ const routes = [
   ['GET', '/api/subs/mine', (c) => sf.mine(c.env, c.user)],
   ['POST', '/api/subs/seen', (c) => sf.seen(c.env, c.req, c.user)],
   ['GET', '/api/subs/stats', (c) => sf.stats(c.env, c.url, c.user)],
+  // ชุมนุม (v0.4.2)
+  ['GET', '/api/clubs', (c) => club.list(c.env, c.url, c.user)],
+  ['POST', '/api/clubs', (c) => club.save(c.env, c.req, c.user)],
+  ['POST', '/api/clubs/import', (c) => club.importClubs(c.env, c.req, c.user)],
+  ['POST', '/api/clubs/reg', (c) => club.setReg(c.env, c.req, c.user)],
+  ['POST', '/api/clubs/join', (c) => club.join(c.env, c.req, c.user)],
+  ['GET', '/api/clubs/report', (c) => club.report(c.env, c.user)],
+  ['GET', /^\/api\/clubs\/(\d+)$/, (c, m) => club.detail(c.env, c.url, c.user, Number(m[1]))],
+  ['DELETE', /^\/api\/clubs\/(\d+)$/, (c, m) => club.remove(c.env, c.user, Number(m[1]))],
+  ['POST', /^\/api\/clubs\/(\d+)\/check$/, (c, m) => club.check(c.env, c.req, c.user, Number(m[1]))],
+  ['DELETE', /^\/api\/clubs\/(\d+)\/sessions\/(\d+)$/, (c, m) => club.delSession(c.env, c.user, Number(m[1]), Number(m[2]))],
+  ['POST', /^\/api\/clubs\/(\d+)\/results$/, (c, m) => club.results(c.env, c.req, c.user, Number(m[1]))],
   // คำร้องนักเรียน + การแจ้งเตือน (v0.4.1)
   ['GET', '/api/requests', (c) => rq.list(c.env, c.url, c.user)],
   ['POST', '/api/requests', (c) => rq.create(c.env, c.req, c.user)],
