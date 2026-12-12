@@ -22,7 +22,7 @@ const ASSETS = {
     }
   },
 };
-const env = { DB: makeD1(`${ROOT}/migrations`), ASSETS, APP_VERSION: '0.2.0', RELEASES_URL: 'http://localhost/none', HUB_URL: 'http://localhost/none', SETUP_CODE: 'DEV-SETUP', APP_SECRET: 'dev-secret-'.padEnd(40, 'x') };
+const env = { DB: makeD1(`${ROOT}/migrations`), ASSETS, APP_VERSION: JSON.parse((await import('node:fs')).readFileSync(new URL('../package.json', import.meta.url))).version, RELEASES_URL: 'http://localhost/none', HUB_URL: 'http://localhost/none', SETUP_CODE: 'DEV-SETUP', APP_SECRET: 'dev-secret-'.padEnd(40, 'x') };
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (u, i) => (String(u).startsWith('http://localhost/none') ? new Response('{}') : realFetch(u, i));
 const ctx = { waitUntil() {} };

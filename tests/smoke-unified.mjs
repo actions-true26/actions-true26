@@ -210,6 +210,26 @@ r = await call('GET', '/api/subs/stats', null, head); ok(r); assert.equal(r.data
 ok(await call('DELETE', `/api/subs/${sid}`, null, head));
 r = await call('GET', '/api/subs/mine', null, teacher); assert.equal(r.data.as_sub.length, 0);
 ok(await call('POST', `/api/leaves/${lid}/cancel`, null, director));
+// สถิติครู: คาบที่ลา/มีผู้สอนแทน ไม่นับเป็นไม่ได้เช็ค
+const mon2 = addDays(mon, 7);
+ok(await call('POST', '/api/attendance/ops', { ops: [{ op_id: 'line-op-000002', classroom_id: c1.id, student_id: s1.id, date: mon2, slot: 0, code: 1 }] }, teacher));
+r = await call('POST', '/api/leaves', { kind: 'ลากิจ', topic: 'ธุระ', from_date: mon2, to_date: mon2 }, director); ok(r); const lid2 = r.data.id;
+ok(await call('POST', `/api/leaves/${lid2}/review`, { action: 'ack' }, head));
+ok(await call('POST', `/api/leaves/${lid2}/review`, { action: 'approve' }, director));
+const trow = async (code) => (await call('GET', `/api/stats/teachers?from=${mon2}&to=${mon2}`, null, director)).data.rows.find((x) => x.code === code);
+let tr = await trow('D901'); assert.equal(tr.sched, 1); assert.equal(tr.leave, 1); assert.equal(tr.missed, 0, 'ลาที่อนุมัติแล้วไม่นับว่าไม่ได้เช็ค');
+ok(await call('POST', '/api/subs', { ...subBody, date: mon2 }, head));
+tr = await trow('D901'); assert.equal(tr.leave, 0); assert.equal(tr.subbed, 1);
+ok(await call('POST', '/api/attendance/ops', { ops: [{ op_id: 'sub-op-000002', classroom_id: c1.id, student_id: s1.id, date: mon2, slot: 2, code: 1 }] }, teacher));
+tr = await trow('D901'); assert.equal(tr.done, 1); assert.equal(tr.subbed, 0);
+tr = await trow('D026'); assert.equal(tr.subFor, 1); assert.equal(tr.hrDone, 1);
+// ระเบียบ: ลากิจ/ไปราชการ ต้องใช้ครูต่างกลุ่มสาระ
+const mon3 = addDays(mon, 14);
+r = await call('POST', '/api/leaves', { kind: 'ลากิจ', topic: 'ธุระ', from_date: mon3, to_date: mon3 }, director); ok(r);
+r = await call('POST', '/api/subs', { ...subBody, date: mon3, items: [{ slot: 2, classroom_id: c1.id, sub_id: uid('D050') }] }, head);
+assert.equal(r.status, 409); assert.ok(r.data.needForce); assert.match(r.data.error, /กลุ่มสาระเดียวกัน/);
+ok(await call('POST', '/api/subs', { ...subBody, date: mon3, items: [{ slot: 2, classroom_id: c1.id, sub_id: uid('D050') }], force: true }, head), 'ยืนยันแล้วจัดได้');
+r = await call('GET', `/api/subs/setup?date=${mon3}`, null, head); assert.deepEqual(r.data.other_group_kinds, ['ไปราชการ', 'ลากิจ']);
 
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
