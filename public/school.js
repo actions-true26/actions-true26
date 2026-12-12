@@ -17,6 +17,7 @@ const P = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   shield: '<path d="M12 3 5 6v5c0 4.6 3 8.3 7 10 4-1.7 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
   door: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21"/><path d="M4 21h16"/><circle cx="14.5" cy="12.5" r="1"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 11.5h5"/>',
   swap: '<circle cx="7" cy="7" r="2.6"/><circle cx="17" cy="17" r="2.6"/><path d="M11 6h5a3 3 0 0 1 3 3v3M13 18H8a3 3 0 0 1-3-3v-3"/><path d="m17 10 2 2 2-2M7 14l-2-2-2 2"/>',
   plane: '<path d="M3 13.5 21 6l-4 14-5-5-3 4v-5.5z"/><path d="m12 15 9-9"/>',
   plan: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 13v5M9.5 15.5h5"/>',
@@ -61,6 +62,7 @@ export function install(x) {
       ['#/good', 'heart', 'g-pink', 'ธนาคารความดี', true],
       ['#/myclass?t=hr', 'users', 'g-teal', 'ห้องประจำชั้น', h.homerooms?.length],
       ['#/myclass?t=ov', 'chart', 'g-cyan', 'รายงานของฉัน', true],
+      ['#/score', 'book', 'g-indigo', 'คะแนนเก็บ / ปพ.5', true],
       ['#/subs', 'swap', 'g-orange', 'สอนแทน', true, h.subs_unseen],
       ['#/leave', 'plane', 'g-sky', 'ไปราชการ / ลา', true],
       ['#/subs?t=assign', 'plan', 'g-violet', 'จัดครูสอนแทน', h.can_assign],
@@ -110,6 +112,7 @@ export function install(x) {
             ${k.classroom ? `<a class="app" href="#/timetable?c=${k.classroom.id}"><span class="ic g-blue">${icon('calendar')}</span><span class="lb">ตารางเรียน</span></a>` : ''}
             <a class="app" href="#/student/${k.id}?t=good"><span class="ic g-pink">${icon('heart')}</span><span class="lb">ความดี</span></a>
             <a class="app" href="#/student/${k.id}?t=att"><span class="ic g-green">${icon('check')}</span><span class="lb">การมาเรียน</span></a>
+            <a class="app" href="#/score?student=${k.id}"><span class="ic g-indigo">${icon('book')}</span><span class="lb">ผลการเรียน</span></a>
           </div>
         </div>`).join('')}
       <div class="apps"><a class="app" href="#/account"><span class="ic g-slate">${icon('key')}</span><span class="lb">บัญชีของฉัน</span></a></div>`;

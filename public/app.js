@@ -1,13 +1,14 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.11';
-import { install as installCheck } from './check.js?v=0.3.11';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.11';
-import { install as installGood } from './good.js?v=0.3.11';
-import { install as installGate } from './gate.js?v=0.3.11';
-import { install as installStats } from './stats.js?v=0.3.11';
-import { install as installMyclass } from './myclass.js?v=0.3.11';
-import { install as installStudent } from './student.js?v=0.3.11';
-import { install as installStaff } from './staff.js?v=0.3.11';
+import { install } from './school.js?v=0.4.0';
+import { install as installCheck } from './check.js?v=0.4.0';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.4.0';
+import { install as installGood } from './good.js?v=0.4.0';
+import { install as installGate } from './gate.js?v=0.4.0';
+import { install as installStats } from './stats.js?v=0.4.0';
+import { install as installMyclass } from './myclass.js?v=0.4.0';
+import { install as installStudent } from './student.js?v=0.4.0';
+import { install as installStaff } from './staff.js?v=0.4.0';
+import { install as installScore } from './score.js?v=0.4.0';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -723,6 +724,7 @@ installStats({ pages, GET, $, esc, state, app, xbar, todayTH });
 installMyclass({ pages, GET, api, $, esc, toast, state, app, xbar, todayTH });
 installStudent({ pages, GET, api, $, esc, toast, state, app, xbar });
 installStaff({ pages, GET, api, $, esc, toast, state, app, todayTH });
+installScore({ pages, GET, api, $, esc, toast, state, app, xbar });
 installExport(toast);
 installTemplates();
 
