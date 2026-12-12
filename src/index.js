@@ -9,6 +9,7 @@ import * as admin from './admin.js';
 import * as att from './attendance.js';
 import * as sc from './school.js';
 import * as sf from './staffing.js';
+import * as score from './score.js';
 
 const routes = [
   // สาธารณะ
@@ -64,7 +65,7 @@ const routes = [
   ['GET', '/api/stats/teachers', (c) => st.teachers(c.env, c.url, c.user)],
   ['GET', '/api/stats/ms', (c) => st.msReport(c.env, c.url, c.user)],
   ['GET', '/api/stats/mine', (c) => st.mine(c.env, c.url, c.user)],
-  // ไปราชการ/ลา + สอนแทน (v0.3.11)
+  // ไปราชการ/ลา + สอนแทน (v0.4.0)
   ['GET', '/api/leaves/mine', (c) => sf.myLeaves(c.env, c.user)],
   ['POST', '/api/leaves', (c) => sf.submitLeave(c.env, c.req, c.user)],
   ['PUT', /^\/api\/leaves\/(\d+)$/, (c, m) => sf.updateLeave(c.env, c.req, c.user, Number(m[1]))],
@@ -78,6 +79,16 @@ const routes = [
   ['GET', '/api/subs/mine', (c) => sf.mine(c.env, c.user)],
   ['POST', '/api/subs/seen', (c) => sf.seen(c.env, c.req, c.user)],
   ['GET', '/api/subs/stats', (c) => sf.stats(c.env, c.url, c.user)],
+  // คะแนนเก็บ / ปพ.5 (v0.4.0)
+  ['GET', '/api/scores/courses', (c) => score.courses(c.env, c.url, c.user)],
+  ['GET', '/api/scores/course', (c) => score.course(c.env, c.url, c.user)],
+  ['PUT', '/api/scores', (c) => score.save(c.env, c.req, c.user)],
+  ['PUT', '/api/scores/components', (c) => score.setComponents(c.env, c.req, c.user)],
+  ['POST', '/api/scores/components/copy', (c) => score.copyComponents(c.env, c.req, c.user)],
+  ['PUT', '/api/scores/override', (c) => score.setOverride(c.env, c.req, c.user)],
+  ['POST', '/api/scores/status', (c) => score.setStatus(c.env, c.req, c.user)],
+  ['GET', '/api/scores/office', (c) => score.office(c.env, c.user)],
+  ['GET', '/api/scores/student', (c) => score.studentScores(c.env, c.url, c.user)],
   ['GET', '/api/dashboard', (c) => sc.dashboard(c.env, c.url, c.user)],
   // ผู้ดูแล
   ['POST', '/api/setup/step', (c) => admin.setupStep(c.env, c.req, c.user)],
