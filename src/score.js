@@ -367,3 +367,80 @@ export async function studentScores(env, url, user) {
   }
   return json({ term, subjects: out });
 }
+
+// ---------- ส่งออกผลการเรียนสำหรับกรอก/นำเข้า SGS ----------
+// รวมช่องคะแนนเป็น 4 กลุ่มตามที่ SGS ใช้: ก่อนกลางภาค · กลางภาค · หลังกลางภาค · ปลายภาค
+//   ช่องชื่อ "กลางภาค" = กลางภาค, ช่องชื่อ "ปลายภาค" = ปลายภาค, ช่องอื่นรอบ 1 = ก่อนกลางภาค, รอบ 2 = หลังกลางภาค
+export function sgsBucket(c) {
+  const n = String(c.name || '').replace(/\s/g, '');
+  if (/^(สอบ)?กลางภาค$/.test(n)) return 'mid';
+  if (/^(สอบ)?ปลายภาค$/.test(n)) return 'final';
+  return c.round === 1 ? 'before' : 'after';
+}
+export async function sgsExport(env, url, user) {
+  staffOnly(user);
+  const db = env.DB;
+  const term = await currentTerm(db);
+  need(term, 'ยังไม่มีภาคเรียนปัจจุบัน');
+  const sub = Number(url.searchParams.get('sub')) || null;
+  const cid = Number(url.searchParams.get('cid')) || null;
+  const onlyApproved = url.searchParams.get('approved') === '1';
+  if (sub && cid) await courseOf(db, term, sub, cid, user);
+  else need(isOffice(user), 'ส่งออกทั้งโรงเรียนได้เฉพาะงานวัดผล / ทะเบียน / ผู้บริหาร', 403);
+  const w = sub && cid ? 'AND t.subject_id = ? AND t.classroom_id = ?' : cid ? 'AND t.classroom_id = ?' : '';
+  const wa = sub && cid ? [sub, cid] : cid ? [cid] : [];
+  const [crs, comps, scs, ovs, studs, sess, marks] = await db.batch([
+    db.prepare(`SELECT t.subject_id AS sub, t.classroom_id AS cid, sb.code, sb.name, c.label AS room, GROUP_CONCAT(DISTINCT u.display_name) AS teachers, cs.approved_at
+      FROM timetable_entries t JOIN subjects sb ON sb.id = t.subject_id JOIN classrooms c ON c.id = t.classroom_id LEFT JOIN users u ON u.id = t.teacher_id
+      LEFT JOIN grade_levels gl ON gl.code = c.grade_code LEFT JOIN course_status cs ON cs.subject_id = t.subject_id AND cs.classroom_id = t.classroom_id
+      WHERE t.term_id = ? ${w} GROUP BY t.subject_id, t.classroom_id ORDER BY gl.sort_order, c.room_no, sb.code`).bind(term.id, ...wa),
+    db.prepare(`SELECT k.* FROM score_components k JOIN subjects sb ON sb.id = k.subject_id WHERE sb.term_id = ? ORDER BY k.round, k.sort, k.id`).bind(term.id),
+    db.prepare(`SELECT sc.component_id AS k, sc.student_id AS s, sc.score FROM scores sc JOIN score_components k ON k.id = sc.component_id JOIN subjects sb ON sb.id = k.subject_id WHERE sb.term_id = ?`).bind(term.id),
+    db.prepare(`SELECT g.subject_id AS sub, g.student_id AS s, g.mark FROM grade_overrides g JOIN subjects sb ON sb.id = g.subject_id WHERE sb.term_id = ?`).bind(term.id),
+    db.prepare(`SELECT e.classroom_id AS cid, s.id, s.student_code AS code, COALESCE(s.prefix, '') || s.first_name || ' ' || s.last_name AS name, e.number AS no
+      FROM enrollments e JOIN students s ON s.id = e.student_id WHERE e.term_id = ? AND s.status = 'active' ORDER BY e.number IS NULL, e.number, s.student_code`).bind(term.id),
+    db.prepare(`SELECT t.subject_id AS sub, a.classroom_id AS cid, COUNT(DISTINCT a.id) AS n FROM attendance_sessions a JOIN timetable_entries t ON t.classroom_id = a.classroom_id AND t.slot = a.slot AND CAST(strftime('%w', a.on_date) AS INTEGER) = t.weekday % 7
+      WHERE t.term_id = ? AND t.subject_id IS NOT NULL AND a.on_date BETWEEN ? AND ? GROUP BY t.subject_id, a.classroom_id`).bind(term.id, term.starts_on, term.ends_on),
+    db.prepare(`SELECT t.subject_id AS sub, a.classroom_id AS cid, m.student_id AS sid, m.code, COUNT(DISTINCT a.id) AS n FROM attendance_sessions a JOIN timetable_entries t ON t.classroom_id = a.classroom_id AND t.slot = a.slot AND CAST(strftime('%w', a.on_date) AS INTEGER) = t.weekday % 7
+      JOIN attendance_marks m ON m.session_id = a.id WHERE t.term_id = ? AND t.subject_id IS NOT NULL AND a.on_date BETWEEN ? AND ? GROUP BY t.subject_id, a.classroom_id, m.student_id, m.code`).bind(term.id, term.starts_on, term.ends_on),
+  ]);
+  const key = (a, b) => `${a}|${b}`;
+  const compBy = new Map();
+  for (const k of comps.results) { const x = key(k.subject_id, k.classroom_id); compBy.set(x, [...(compBy.get(x) || []), k]); }
+  const scoreMap = new Map(scs.results.map((r) => [key(r.k, r.s), r.score]));
+  const ovBy = new Map();
+  for (const o of ovs.results) { if (!ovBy.has(o.sub)) ovBy.set(o.sub, new Map()); ovBy.get(o.sub).set(o.s, { mark: o.mark }); }
+  const studBy = new Map();
+  for (const s of studs.results) studBy.set(s.cid, [...(studBy.get(s.cid) || []), s]);
+  const sessBy = new Map(sess.results.map((r) => [key(r.sub, r.cid), r.n]));
+  const attBy = new Map();
+  for (const m of marks.results) {
+    const x = key(m.sub, m.cid);
+    if (!attBy.has(x)) attBy.set(x, new Map());
+    const mm = attBy.get(x);
+    const o = mm.get(m.sid) || { ok: 0, absent: 0, leave: 0 };
+    if (ATT_OK.includes(m.code)) o.ok += m.n;
+    if (m.code === 2) o.absent += m.n;
+    if (m.code === 4 || m.code === 5) o.leave += m.n;
+    mm.set(m.sid, o);
+  }
+  const out = [];
+  for (const c of crs.results) {
+    if (onlyApproved && !c.approved_at) continue;
+    const cs = compBy.get(key(c.sub, c.cid)) || [];
+    const att = attBy.get(key(c.sub, c.cid)) || new Map();
+    att.sessions = sessBy.get(key(c.sub, c.cid)) || 0;
+    const top = cs.filter((k) => k.enabled && !k.parent_id);
+    const max = { before: 0, mid: 0, after: 0, final: 0 };
+    top.forEach((k) => (max[sgsBucket(k)] += k.max_score));
+    const calc = cs.length ? compute(cs, scoreMap, att, ovBy.get(c.sub) || new Map()) : null;
+    const rows = (studBy.get(c.cid) || []).map((s) => {
+      const r = calc ? calc(s.id) : null;
+      const b = { before: null, mid: null, after: null, final: null };
+      if (r) for (const k of top) { const v = r.val[k.id]; if (v != null) b[sgsBucket(k)] = r2((b[sgsBucket(k)] || 0) + v); }
+      return { no: s.no, code: s.code, name: s.name, ...b, total: r?.total ?? null, grade: r?.grade ?? '-', att: r?.att.pct ?? null };
+    });
+    out.push({ sub: c.sub, cid: c.cid, code: c.code, name: c.name, room: c.room, teachers: c.teachers, approved: !!c.approved_at, configured: cs.length > 0, max, rows });
+  }
+  return json({ term, courses: out });
+}

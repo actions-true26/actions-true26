@@ -12,6 +12,7 @@ import * as sf from './staffing.js';
 import * as score from './score.js';
 import * as rq from './requests.js';
 import * as club from './clubs.js';
+import * as reg from './registrar.js';
 
 const routes = [
   // สาธารณะ
@@ -81,6 +82,9 @@ const routes = [
   ['GET', '/api/subs/mine', (c) => sf.mine(c.env, c.user)],
   ['POST', '/api/subs/seen', (c) => sf.seen(c.env, c.req, c.user)],
   ['GET', '/api/subs/stats', (c) => sf.stats(c.env, c.url, c.user)],
+  // งานทะเบียน (v0.4.3)
+  ['GET', '/api/reg/students', (c) => reg.students(c.env, c.url, c.user)],
+  ['POST', /^\/api\/reg\/students\/(\d+)\/status$/, (c, m) => reg.setStatus(c.env, c.req, c.user, Number(m[1]))],
   // ชุมนุม (v0.4.2)
   ['GET', '/api/clubs', (c) => club.list(c.env, c.url, c.user)],
   ['POST', '/api/clubs', (c) => club.save(c.env, c.req, c.user)],
@@ -108,6 +112,7 @@ const routes = [
   ['POST', '/api/scores/components/copy', (c) => score.copyComponents(c.env, c.req, c.user)],
   ['PUT', '/api/scores/override', (c) => score.setOverride(c.env, c.req, c.user)],
   ['POST', '/api/scores/status', (c) => score.setStatus(c.env, c.req, c.user)],
+  ['GET', '/api/scores/sgs', (c) => score.sgsExport(c.env, c.url, c.user)],
   ['GET', '/api/scores/office', (c) => score.office(c.env, c.user)],
   ['GET', '/api/scores/student', (c) => score.studentScores(c.env, c.url, c.user)],
   ['GET', '/api/dashboard', (c) => sc.dashboard(c.env, c.url, c.user)],

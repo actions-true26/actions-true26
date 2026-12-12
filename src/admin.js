@@ -220,7 +220,7 @@ export async function putClassrooms(env, request, user) {
 // rows: [{student_code, prefix, first_name, last_name, gender, class: 'ม.4/2', number}]
 export async function importStudents(env, request, user) {
   requireRole(user, 'admin', 'registrar');
-  const { term_id, rows, dry_run } = await readJson(request);
+  const { term_id, rows, dry_run, missing_ids } = await readJson(request);
   const term = await one(env.DB, 'SELECT id FROM academic_terms WHERE id = ?', term_id);
   need(term, 'ไม่พบภาคเรียน');
   need(Array.isArray(rows) && rows.length && rows.length <= 5000, 'ไม่มีข้อมูล หรือเกิน 5,000 แถว');
@@ -244,7 +244,18 @@ export async function importStudents(env, request, user) {
     const gender = /^(m|ช|ชาย|male|1)$/i.test(g) ? 'M' : /^(f|ญ|หญิง|female|2)$/i.test(g) ? 'F' : null;
     clean.push({ code, prefix: String(r.prefix || '').trim(), first: String(r.first_name).trim(), last: String(r.last_name).trim(), gender, room: rooms[cls], number: Number(r.number) || null });
   });
-  if (dry_run || errors.length) return json({ ok: !errors.length, valid: clean.length, errors: errors.slice(0, 200) });
+  // เทียบกับข้อมูลเดิม: ใหม่ / ย้ายห้อง / ไม่อยู่ในไฟล์ (อาจย้ายออก)
+  const roomName = Object.fromEntries(Object.entries(rooms).map(([k, v]) => [v, k]));
+  const cur = await all(env.DB, `SELECT s.id, s.student_code AS code, COALESCE(s.prefix, '') || s.first_name || ' ' || s.last_name AS name, s.status, e.classroom_id AS room, e.number
+      FROM students s LEFT JOIN enrollments e ON e.student_id = s.id AND e.term_id = ?`, term.id);
+  const byCode = new Map(cur.map((c) => [c.code, c]));
+  const added = clean.filter((s) => !byCode.has(s.code)).length;
+  const moved = clean.filter((s) => { const c = byCode.get(s.code); return c && c.room && c.room !== s.room; }).map((s) => ({ code: s.code, name: byCode.get(s.code).name, from: roomName[byCode.get(s.code).room] || '', to: roomName[s.room] }));
+  const back = clean.filter((s) => byCode.get(s.code) && byCode.get(s.code).status !== 'active').length;
+  // เทียบเฉพาะห้องที่มีในไฟล์ (ไฟล์บางชั้น/บางห้อง ไม่ทำให้คนห้องอื่นกลายเป็น "ไม่อยู่ในไฟล์")
+  const fileRooms = new Set(clean.map((s) => s.room));
+  const missing = cur.filter((c) => c.room && fileRooms.has(c.room) && c.status === 'active' && !seen.has(c.code)).map((c) => ({ id: c.id, code: c.code, name: c.name, room: roomName[c.room] || '' }));
+  if (dry_run || errors.length) return json({ ok: !errors.length, valid: clean.length, errors: errors.slice(0, 200), diff: { added, moved: moved.slice(0, 300), moved_n: moved.length, back, missing: missing.slice(0, 500), missing_n: missing.length, rooms: fileRooms.size } });
 
   const stmts = [];
   for (const s of clean) {
@@ -257,13 +268,20 @@ export async function importStudents(env, request, user) {
       env.DB.prepare(
         `INSERT INTO enrollments (student_id, term_id, classroom_id, number)
          SELECT id, ?, ?, ? FROM students WHERE student_code = ?
-         ON CONFLICT(student_id, term_id) DO UPDATE SET classroom_id = excluded.classroom_id, number = excluded.number`,
+         ON CONFLICT(student_id, term_id) DO UPDATE SET number = CASE WHEN excluded.number IS NULL AND enrollments.classroom_id = excluded.classroom_id THEN enrollments.number ELSE excluded.number END,
+           classroom_id = excluded.classroom_id`,
       ).bind(term.id, s.room, s.number, s.code),
     );
   }
+  // คนที่ไม่อยู่ในไฟล์และผู้ใช้เลือกให้เป็น "ย้ายออก"
+  const missSet = new Set(missing.map((m) => m.id));
+  const mark = (Array.isArray(missing_ids) ? missing_ids : []).map(Number).filter((id) => missSet.has(id));
+  for (const id of mark) stmts.push(env.DB.prepare("UPDATE students SET status = 'moved' WHERE id = ?").bind(id), env.DB.prepare("UPDATE users SET status = 'disabled' WHERE kind = 'student' AND id = (SELECT user_id FROM students WHERE id = ?)").bind(id));
+  // คนที่กลับมาเรียน (เคยย้ายออก) เปิดบัญชีนักเรียนคืน
+  for (const s of clean) if (byCode.get(s.code) && byCode.get(s.code).status !== 'active') stmts.push(env.DB.prepare("UPDATE users SET status = 'active' WHERE kind = 'student' AND status = 'disabled' AND id = (SELECT user_id FROM students WHERE student_code = ?)").bind(s.code));
   for (const c of chunk(stmts, 50)) await env.DB.batch(c);
-  await audit(env.DB, user.id, 'students.import', 'students', term.id, undefined, { count: clean.length });
-  return json({ ok: true, imported: clean.length });
+  await audit(env.DB, user.id, 'students.import', 'students', term.id, undefined, { count: clean.length, added, moved: moved.length, marked_moved: mark.length });
+  return json({ ok: true, imported: clean.length, added, moved: moved.length, marked_moved: mark.length });
 }
 
 // ---------- ผู้ใช้ (ครู/บุคลากร) ----------
