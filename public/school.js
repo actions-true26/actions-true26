@@ -13,6 +13,7 @@ const P = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3"/>',
   user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   note: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 12h6M10 16h4"/>',
   door: '<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h8A1.5 1.5 0 0 1 16 4.5V21M3 21h18M12.5 12h.01"/><path d="m19 9 2 2-2 2M16 11h5"/>',
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 21H20"/>',
@@ -65,8 +66,9 @@ export function install(x) {
       ['#/myclass?t=hr', 'users', 'g-teal', 'ห้องประจำชั้น', h.homerooms?.length],
       ['#/myclass?t=ov', 'chart', 'g-cyan', 'รายงานของฉัน', true],
       ['#/score', 'book', 'g-indigo', 'คะแนนเก็บ / ปพ.5', true],
+      ['#/club', 'flag', 'g-lime', 'ชุมนุม', true],
       ['#/req?t=hr', 'note', 'g-rose', 'คำร้องนักเรียน', h.homerooms?.length || has('discipline', 'director', 'deputy'), h.req_todo],
-      ['#/req?t=gate', 'door', 'g-amber', 'ขอออกนอกโรงเรียน', has('gate', 'discipline', 'director', 'deputy'), h.exits_today],
+      ['#/req?t=gate', 'door', 'g-amber', 'นักเรียนขอออก', has('gate', 'discipline', 'director', 'deputy'), h.exits_today],
       ['#/subs', 'swap', 'g-orange', 'สอนแทน', true, h.subs_unseen],
       ['#/leave', 'plane', 'g-sky', 'ไปราชการ / ลา', true],
       ['#/subs?t=assign', 'plan', 'g-violet', 'จัดครูสอนแทน', h.can_assign],
@@ -118,6 +120,7 @@ export function install(x) {
             <a class="app" href="#/student/${k.id}?t=att"><span class="ic g-green">${icon('check')}</span><span class="lb">การมาเรียน</span></a>
             <a class="app" href="#/score?student=${k.id}"><span class="ic g-indigo">${icon('book')}</span><span class="lb">ผลการเรียน</span></a>
             <a class="app" href="#/req?student=${k.id}"><span class="ic g-rose">${icon('note')}</span><span class="lb">ยื่นใบลา / ขอออก</span></a>
+            <a class="app" href="#/club"><span class="ic g-lime">${icon('flag')}</span><span class="lb">ชุมนุม</span></a>
           </div>
         </div>`).join('')}
       <div class="apps"><a class="app" href="#/account"><span class="ic g-slate">${icon('key')}</span><span class="lb">บัญชีของฉัน</span></a></div>`;

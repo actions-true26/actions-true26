@@ -991,3 +991,38 @@ button.busy::after, .btn.busy::after { content: ''; display: inline-block; width
 .ck-lv { display: block; font-style: normal; font-size: 11.5px; color: #be123c; font-weight: 600; }
 .ck-note.lv { background: #fff1f2; color: #9f1239; }
 @media (max-width: 400px) { .hb, .hb-me { width: 31px; height: 31px; } .top { gap: 6px; } .brand { gap: 6px; } .brand img { width: 28px; height: 28px; } }
+.g-lime { background: linear-gradient(145deg, #bef264, #4d7c0f); }
+/* ===== ชุมนุม ===== */
+.cl { max-width: 980px; margin: 0 auto; }
+.cl-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.cl-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; align-items: center; }
+.cl-card { padding: 12px 14px; border-left: 4px solid #65a30d; } .cl-card.closed { border-left-color: #cbd5e1; opacity: .8; } .cl-card.full { border-left-color: #f59e0b; }
+.cl-h { display: flex; gap: 10px; align-items: flex-start; } .cl-ic { font-size: 22px; } .cl-t { flex: 1; min-width: 0; } .cl-t b { display: block; } .cl-t small { display: block; color: var(--muted); font-size: 12.5px; }
+.cl-seat { font-size: 13px; color: #475569; background: #f7fee7; border-radius: 999px; padding: 2px 10px; white-space: nowrap; } .cl-seat b { color: #3f6212; font-size: 15px; } .cl-seat.full { background: #fef2f2; } .cl-seat.full b { color: #b91c1c; }
+.cl-d { margin: 6px 0 0; font-size: 14px; color: #334155; overflow-wrap: anywhere; }
+.cl-join { margin-top: 8px; width: 100%; }
+.cl-link { text-decoration: none; color: inherit; display: block; } .cl-sub { margin-top: 6px; }
+.cl-me .cl-mine { background: #f7fee7; border-radius: 14px; padding: 10px 12px; margin: 8px 0; } .cl-mine small { display: block; color: #475569; }
+.cl-stat { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-size: 14px; }
+.cl-pick summary { cursor: pointer; font-weight: 700; color: #3f6212; padding: 8px 0; }
+.warn-t { color: #b45309; font-weight: 600; } .good-t { color: #047857; font-weight: 700; margin: 6px 0 0; }
+.cl-tb { width: 100%; border-collapse: collapse; font-size: 14px; } .cl-tb th, .cl-tb td { padding: 7px 6px; border-bottom: 1px solid #f1f5f9; text-align: center; } .cl-tb th { background: #f8fafc; font-size: 12.5px; } .cl-tb .l { text-align: left; }
+.cl-form .cl-row, .cl-ck .cl-row, .cl-reg .cl-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 10px; align-items: end; }
+.cl-ck .grow { grid-column: span 2; } @media (max-width: 560px) { .cl-ck .grow { grid-column: auto; } }
+.cl-gr { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 8px; } .cl-gr label { display: flex; align-items: center; gap: 4px; font-weight: 400; margin: 0; } .cl-gr input { width: auto; }
+.cl-form .actions { align-items: center; } .cl-form .sp, .actions .sp { flex: 1; }
+.cl-cnt { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 6px; }
+.cl-k { font-size: 12.5px; font-weight: 700; border-radius: 999px; padding: 2px 9px; background: var(--cl); color: var(--c); }
+.cl-rows { display: grid; gap: 2px; } .cl-r { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; flex-wrap: wrap; }
+.cl-r .nm { flex: 1; min-width: 150px; font-size: 14.5px; } .cl-r .nm small { display: block; color: #94a3b8; font-size: 11.5px; }
+.cl-r .bs { display: flex; gap: 4px; } .cl-r .bs button { width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; background: #fff; color: #64748b; border: 1.5px solid #e2e8f0; font-weight: 800; }
+.cl-r .bs button.on { background: var(--c); border-color: var(--c); color: #fff; box-shadow: 0 2px 6px var(--cs); }
+.cl-ses { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 14px; } .cl-ses .link { padding: 0 4px; min-height: 0; }
+.cl-sw { display: flex; align-items: center; gap: 6px; font-weight: 600; } .cl-sw input { width: auto; }
+.cl-sign { min-width: 90px; }
+.cl-r { flex-wrap: nowrap; } .cl-r .nm { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .cl-r .bs { gap: 3px; } .cl-r .bs button { width: 33px; height: 33px; font-size: 14px; } .cl-r .nm { font-size: 13.5px; } }
+.cl-ck .actions { position: sticky; bottom: 8px; z-index: 5; justify-content: flex-end; } .cl-ck .actions button { box-shadow: 0 6px 18px rgba(79,70,229,.35); }
+.apps { grid-template-columns: repeat(4, minmax(0, 1fr)); } .app .lb { overflow-wrap: anywhere; max-width: 100%; }
+@media (min-width: 560px) { .apps { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (min-width: 860px) { .apps { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
