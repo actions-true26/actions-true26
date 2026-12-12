@@ -123,6 +123,10 @@ export function install(x) {
     const notes = new Map(sh.marks.filter((m) => m.note).map((m) => [m.student_id, m.note]));
     for (const p of loadQ()) if (p.classroom_id === c && p.date === d && p.slot === s) saved.set(p.student_id, p.code); // ที่ยังไม่ส่งถือเป็นค่าล่าสุด
     let work = new Map(saved);
+    // คำร้องลาที่ครูประจำชั้นอนุมัติแล้ว: เติม ลากิจ/ลาป่วย ให้คนที่ยังไม่ได้เช็ค (ครูแก้ได้)
+    const lv = sh.leaves || {};
+    let nLeave = 0;
+    for (const st of sh.students) { const L = lv[st.id]; if (L?.code && !work.has(st.id) && enabled.has(L.code)) { work.set(st.id, L.code); nLeave++; } }
     const hist = [];
     const redo = [];
     const dkey = `ck_draft_${state.me?.user.id}_${c}_${d}_${s}`;
@@ -152,6 +156,7 @@ export function install(x) {
       </section>
       ${sh.can_mark ? '' : '<p class="ck-note warn">ดูได้อย่างเดียว — เข้าแถวเช็คได้เฉพาะครูประจำชั้น/งานกิจการนักเรียน คาบเรียนเช็คได้เฉพาะครู</p>'}
       ${auto ? `<p class="ck-note">เปิดให้อัตโนมัติจากตารางสอน: ${esc(auto)} · แตะช่องในตารางสอนเพื่อเปลี่ยนคาบ</p>` : ''}
+      ${Object.keys(lv).length ? `<p class="ck-note lv">📝 มีคำร้องที่อนุมัติแล้ว ${Object.keys(lv).length} คน${nLeave ? ` · เติมสถานะลาให้ ${nLeave} คน กดบันทึกเพื่อยืนยัน` : ''}</p>` : ''}
       ${sh.session ? `<p class="ck-note">บันทึกล่าสุด ${esc(thaiTime(sh.session.taken_at))}</p>` : ''}
       <div class="ck-tools">
         <div class="ck-seg"><button type="button" id="ckUndo" title="ย้อนกลับ" aria-label="ย้อนกลับ">${ic('undo')}</button><button type="button" id="ckRedo" title="ทำซ้ำ" aria-label="ทำซ้ำ">${ic('redo')}</button></div>
@@ -186,7 +191,7 @@ export function install(x) {
           const v = work.get(st.id);
           return `<div class="ck-row ${v ? 'b-' + LOOK[v][1] : ''}" data-id="${st.id}">
             <span class="ck-no ${v ? 'c-' + LOOK[v][1] : ''}">${esc(st.number ?? '')}</span>
-            <span class="ck-nm" data-cycle>${esc(noPrefix(`${st.first_name} ${st.last_name}`))}${notes.get(st.id) ? `<small>${esc(notes.get(st.id))}</small>` : ''}</span>
+            <span class="ck-nm" data-cycle>${esc(noPrefix(`${st.first_name} ${st.last_name}`))}${lv[st.id] ? `<em class="ck-lv">📝 ${esc(lv[st.id].label)}${lv[st.id].reason ? ' · ' + esc(lv[st.id].reason) : ''}</em>` : ''}${notes.get(st.id) ? `<small>${esc(notes.get(st.id))}</small>` : ''}</span>
             <span class="ck-bs">${(v === 7 ? [7] : cycle).map((k) => `<button type="button" class="${v === k ? 'on c-' + LOOK[k][1] : ''}" data-set="${k}" ${ro ? 'disabled' : ''} title="${esc(label[k])}">${LOOK[k][0]}</button>`).join('')}</span>
           </div>`;
         }).join('');
@@ -196,7 +201,7 @@ export function install(x) {
           const v = work.get(st.id);
           return `<button type="button" class="ck-cell" data-id="${st.id}" data-cycle ${ro ? 'disabled' : ''}>
             <span class="ck-ball ${v ? 'c-' + LOOK[v][1] : ''}">${esc(st.number ?? '')}${v ? `<i>${LOOK[v][0]}</i>` : ''}</span>
-            <span class="ck-cn">${esc(noPrefix(`${st.first_name} ${st.last_name}`))}</span>
+            <span class="ck-cn">${lv[st.id] ? '📝 ' : ''}${esc(noPrefix(`${st.first_name} ${st.last_name}`))}</span>
           </button>`;
         }).join('');
       }
@@ -233,7 +238,7 @@ export function install(x) {
     body.querySelectorAll('[data-all]').forEach((b) => (b.onclick = () => {
       push();
       const k = Number(b.dataset.all);
-      for (const st of sh.students) if (saved.get(st.id) !== 7) work.set(st.id, k);
+      for (const st of sh.students) if (saved.get(st.id) !== 7) work.set(st.id, !saved.has(st.id) && lv[st.id]?.code && enabled.has(lv[st.id].code) ? lv[st.id].code : k);
       paint();
     }));
 

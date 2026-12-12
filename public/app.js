@@ -1,21 +1,31 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.4.0';
-import { install as installCheck } from './check.js?v=0.4.0';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.4.0';
-import { install as installGood } from './good.js?v=0.4.0';
-import { install as installGate } from './gate.js?v=0.4.0';
-import { install as installStats } from './stats.js?v=0.4.0';
-import { install as installMyclass } from './myclass.js?v=0.4.0';
-import { install as installStudent } from './student.js?v=0.4.0';
-import { install as installStaff } from './staff.js?v=0.4.0';
-import { install as installScore } from './score.js?v=0.4.0';
+import { install } from './school.js?v=0.4.1';
+import { install as installCheck } from './check.js?v=0.4.1';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.4.1';
+import { install as installGood } from './good.js?v=0.4.1';
+import { install as installGate } from './gate.js?v=0.4.1';
+import { install as installStats } from './stats.js?v=0.4.1';
+import { install as installMyclass } from './myclass.js?v=0.4.1';
+import { install as installStudent } from './student.js?v=0.4.1';
+import { install as installStaff } from './staff.js?v=0.4.1';
+import { install as installScore } from './score.js?v=0.4.1';
+import { install as installReq } from './req.js?v=0.4.1';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const state = { me: null, settings: null, status: null };
 
 // ---------- เรียก API ----------
+// ทุกปุ่มที่กดแล้วส่งข้อมูล: แสดงสถานะกำลังทำงาน + กันกดซ้ำ จนกว่าเซิร์ฟเวอร์ตอบ
+let lastBtn = null;
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button, .btn'); if (b) lastBtn = { b, t: Date.now() }; }, true);
+document.addEventListener('submit', (e) => { const b = e.target.querySelector && e.target.querySelector('button[type=submit]'); if (b) lastBtn = { b, t: Date.now() }; }, true);
 async function api(method, path, body) {
+  const lb = method !== 'GET' && lastBtn && Date.now() - lastBtn.t < 4000 && lastBtn.b.isConnected ? lastBtn.b : null;
+  if (lb) { lb.classList.add('busy'); lb.setAttribute('aria-busy', 'true'); }
+  try { return await apiRaw(method, path, body); } finally { if (lb) { lb.classList.remove('busy'); lb.removeAttribute('aria-busy'); } }
+}
+async function apiRaw(method, path, body) {
   const res = await fetch(path, {
     method,
     headers: { 'content-type': 'application/json', 'x-at26': '1' },
@@ -680,7 +690,7 @@ async function boot() {
   return route();
 }
 
-const FAMILY_PAGES = new Set(['', 'home', 'student', 'timetable', 'account']);
+const FAMILY_PAGES = new Set(['', 'home', 'student', 'timetable', 'account', 'score', 'req', 'noti']);
 
 async function route() {
   const [path, qs] = (location.hash.slice(2) || '').split('?');
@@ -695,6 +705,7 @@ async function route() {
     if ((page === 'setup' || page === 'admin') && !isAdmin) return (location.hash = '#/home');
     if (state.me.user.kind !== 'staff' && !FAMILY_PAGES.has(page)) return (location.hash = '#/home');
     $('#hdrBack').hidden = !page || page === 'home';
+    bellTick();
     const fn = pages[page] || pages.home;
     await fn(params, arg);
     scrollTo(0, 0);
@@ -705,6 +716,20 @@ async function route() {
   }
 }
 
+// กระดิ่งแจ้งเตือน: ดึงจำนวนที่ยังไม่อ่านทุกครั้งที่เปลี่ยนหน้า (ห่างกันอย่างน้อย 20 วินาที) และทุก 2 นาทีขณะเปิดแอป
+let bellAt = 0;
+async function bellTick(force) {
+  if (!state.me || (!force && Date.now() - bellAt < 20000)) return;
+  bellAt = Date.now();
+  try {
+    const { unread } = await GET('/api/noti/count');
+    const el = $('#bellN');
+    if (el) { el.hidden = !unread; el.textContent = unread > 99 ? '99+' : unread; }
+    state.unread = unread;
+  } catch {}
+}
+setInterval(() => { if (document.visibilityState === 'visible') bellTick(); }, 120000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && bellTick());
 addEventListener('hashchange', async () => {
   if (location.hash.startsWith('#/setup') || location.hash.startsWith('#/home')) state.status = await GET('/api/setup/status');
   route();
@@ -725,6 +750,7 @@ installMyclass({ pages, GET, api, $, esc, toast, state, app, xbar, todayTH });
 installStudent({ pages, GET, api, $, esc, toast, state, app, xbar });
 installStaff({ pages, GET, api, $, esc, toast, state, app, todayTH });
 installScore({ pages, GET, api, $, esc, toast, state, app, xbar });
+installReq({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, bellTick });
 installExport(toast);
 installTemplates();
 

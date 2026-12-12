@@ -947,3 +947,47 @@ span.ck-wc { cursor: default; }
 .sc-grade { font-weight: 800; font-size: 15px; background: #f8fafc; border-radius: 999px; padding: 2px 12px; } .sc .bad { color: #dc2626; }
 @media print { .sc-hd, .sc-tabs, .sc-bar, .sc-ppbar { display: none !important; } .pp5 { padding: 0; } }
 .pp5 { overflow-x: auto; } .exporting .pp5 { overflow: visible; } @media (max-width: 560px) { .pp5 { padding: 10px; font-size: 11.5px; } .pp5-t th, .pp5-t td { padding: 2px; } }
+/* ===== ปุ่มกำลังทำงาน (ทุกปุ่มที่ส่งข้อมูล) ===== */
+button.busy, .btn.busy { position: relative; pointer-events: none; opacity: .75; }
+button.busy::after, .btn.busy::after { content: ''; display: inline-block; width: 13px; height: 13px; margin-left: 8px; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: hbspin .7s linear infinite; }
+.hb.busy::after { position: absolute; margin: 0; right: 2px; bottom: 2px; width: 9px; height: 9px; }
+/* ===== กระดิ่งแจ้งเตือน ===== */
+.hb-bell { position: relative; color: #0f766e; background: #ccfbf1; }
+.hb-n { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e11d48; color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px #fff; }
+.hb-n[hidden] { display: none; }
+.g-rose { background: linear-gradient(145deg, #fda4af, #e11d48); }
+/* ===== คำร้องนักเรียน ===== */
+.rq { max-width: 760px; margin: 0 auto; }
+.rq-form textarea { width: 100%; }
+.rq-ft { display: block; font-size: 16px; margin-bottom: 4px; }
+.rq-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0 4px; }
+.rq-k { margin: 0; } .rq-k input { position: absolute; opacity: 0; width: 0; height: 0; }
+.rq-k span { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 46px; padding: 6px; border-radius: 12px; border: 1.5px solid #e2e8f0; background: #fff; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.rq-k input:checked + span { border-color: #e11d48; background: #fff1f2; color: #9f1239; }
+.rq-k input:focus-visible + span { outline: 2px solid #fda4af; }
+.rq-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 10px; }
+.rq-row [hidden], .rq-form [hidden] { display: none; }
+.rq-card { padding: 12px 14px; } .rq-card.k-sick { border-left: 4px solid #f59e0b; } .rq-card.k-personal { border-left: 4px solid #6366f1; } .rq-card.k-exit { border-left: 4px solid #e11d48; }
+.rq-h { display: flex; gap: 10px; align-items: flex-start; } .rq-ic { font-size: 24px; line-height: 1; }
+.rq-t { flex: 1; min-width: 0; } .rq-t b { display: block; } .rq-t small { display: block; color: var(--muted); font-size: 12.5px; }
+.rq-reason { margin: 8px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rq-trail { line-height: 1.5; }
+.rq-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .rq-acts button { min-height: 38px; padding: 6px 14px; font-size: 14px; }
+.rq-acts .danger.ghost { color: #e11d48; border-color: #fecdd3; background: #fff; }
+.rq-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+.rq-tabs button, .rq-tabs .btn { min-height: 36px; padding: 6px 12px; font-size: 13.5px; background: #fff; color: #475569; border-color: #e2e8f0; }
+.rq-tabs button.on { background: #e11d48; color: #fff; border-color: #e11d48; }
+.rq-day { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .rq-day label { margin: 0; } .rq-day input { width: auto; }
+.btn.sm, button.sm { min-height: 34px; padding: 5px 12px; font-size: 13px; }
+/* ===== หน้าการแจ้งเตือน ===== */
+.nt-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.nt-list { padding: 4px; }
+.nt { display: flex; gap: 10px; padding: 10px; border-radius: 12px; text-decoration: none; color: inherit; border-bottom: 1px solid #f1f5f9; }
+.nt:last-child { border-bottom: 0; } .nt.new { background: #f0fdfa; } .nt:hover { background: #f8fafc; }
+.nt-ic { font-size: 20px; width: 28px; text-align: center; } .nt-t { flex: 1; min-width: 0; }
+.nt-t b { display: block; font-size: 14.5px; } .nt.new .nt-t b::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e11d48; margin-left: 6px; vertical-align: 2px; }
+.nt-t small { display: block; color: #475569; overflow-wrap: anywhere; } .nt-t em { display: block; font-style: normal; font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
+/* ===== เช็คชื่อ: นักเรียนที่มีคำร้องอนุมัติแล้ว ===== */
+.ck-lv { display: block; font-style: normal; font-size: 11.5px; color: #be123c; font-weight: 600; }
+.ck-note.lv { background: #fff1f2; color: #9f1239; }
+@media (max-width: 400px) { .hb, .hb-me { width: 31px; height: 31px; } .top { gap: 6px; } .brand { gap: 6px; } .brand img { width: 28px; height: 28px; } }
