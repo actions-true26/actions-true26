@@ -3,6 +3,9 @@
 // ที่ทำให้ดีขึ้น: บันทึกอัตโนมัติ · Enter/ลูกศรเลื่อนช่อง · วางคะแนนจาก Excel ทั้งคอลัมน์ · โหมดทีละช่องบนมือถือ
 //   · ไฟล์ตัวอย่างพร้อมรายชื่อจริงสำหรับนำเข้า · ส่งผล/อนุมัติโดยงานวัดผล · นักเรียน/ผู้ปกครองดูผลของตนเอง
 
+import { readTable, TABLE_ACCEPT } from './xlsx.js?v=0.4.3';
+import { downloadCSV, sgsRows } from './reg.js?v=0.4.3';
+
 const GROUP_IC = { ท: ['📖', 'rose'], ค: ['➗', 'indigo'], ว: ['🔬', 'teal'], ส: ['🌏', 'amber'], พ: ['⚽', 'green'], ศ: ['🎨', 'pink'], ง: ['🛠️', 'orange'], อ: ['🔤', 'sky'], จ: ['🀄', 'red'], ญ: ['🗾', 'violet'], ก: ['🎯', 'slate'] };
 const icOf = (code) => GROUP_IC[String(code || '').trim()[0]] || ['📚', 'slate'];
 const GR = [[80, '4'], [75, '3.5'], [70, '3'], [65, '2.5'], [60, '2'], [55, '1.5'], [50, '1'], [0, '0']];
@@ -12,17 +15,6 @@ const gcls = (g) => (g === '4' || g === '3.5' ? 'g4' : g === '3' || g === '2.5' 
 const r2 = (x) => Math.round(x * 100) / 100;
 const fmt = (v) => (v == null || v === '' ? '' : String(r2(Number(v))));
 const csvCell = (v) => (/[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ''));
-function parseCsv(text) {
-  const rows = [];
-  let row = [], cell = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; continue; }
-    if (ch === '"') q = true; else if (ch === ',' || ch === '\t') { row.push(cell); cell = ''; } else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else if (ch !== '\r') cell += ch;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  return rows.map((r) => r.map((c) => c.replace(/^\uFEFF/, '').trim()));
-}
 
 export function install(x) {
   const { pages, GET, api, $, esc, toast, app, state, xbar } = x;
@@ -238,7 +230,7 @@ export function install(x) {
       bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><b>📥 นำเข้าคะแนนจาก Excel</b>
         <ol class="small"><li>ดาวน์โหลดไฟล์ตัวอย่าง (มีรายชื่อนักเรียนห้องนี้และหัวคอลัมน์ทุกช่องคะแนนแล้ว)</li><li>กรอกคะแนนใน Excel / Google Sheets ช่องไหนไม่กรอกจะไม่ถูกแก้</li><li>บันทึกเป็น CSV UTF-8 แล้วเลือกไฟล์ด้านล่าง ระบบจับคู่ด้วยเลขประจำตัว</li></ol>
         <button type="button" class="ghost" id="cDl" style="width:100%">⬇️ ดาวน์โหลดไฟล์ตัวอย่าง ${esc(C.code)} ${esc(C.room)} (.csv)</button>
-        <input type="file" id="cF" accept=".csv,text/csv" style="margin-top:10px"><p class="out" id="cOut"></p>
+        <input type="file" id="cF" accept="${TABLE_ACCEPT}" style="margin-top:10px"><p class="out" id="cOut"></p>
         <div class="actions"><button type="button" class="ghost" id="cX">ปิด</button><button type="button" id="cGo" disabled>นำเข้า</button></div></div>`;
       document.body.appendChild(bg);
       const close = () => bg.remove();
@@ -258,8 +250,12 @@ export function install(x) {
       bg.querySelector('#cF').onchange = async (e) => {
         const f = e.target.files[0];
         if (!f) return;
-        const rows = parseCsv(await f.text()).filter((r) => r.some(Boolean));
-        const head = rows.shift() || [];
+        let rows;
+        try { rows = (await readTable(f)).map((r) => r.map((c) => String(c).trim())).filter((r) => r.some(Boolean)); } catch (er) { bg.querySelector('#cOut').className = 'out err'; bg.querySelector('#cOut').textContent = er.message; return; }
+        // หาแถวหัวตาราง (ไฟล์อาจมีชื่อรายงานอยู่บรรทัดบน)
+        const hi = Math.max(0, rows.slice(0, 15).findIndex((r) => r.some((h) => /เลขประจำตัว|รหัสนักเรียน/.test(h))));
+        const head = rows[hi] || [];
+        rows.splice(0, hi + 1);
         const colOf = editable.map((k) => head.findIndex((h) => h.replace(/\s*\(.*\)\s*$/, '') === k.name));
         const codeCol = head.findIndex((h) => /เลขประจำตัว|รหัส/.test(h));
         const errs = [];
@@ -363,7 +359,7 @@ export function install(x) {
       const n = D.students.length || 1;
       const passed = D.students.filter((s) => ['4', '3.5', '3', '2.5', '2', '1.5', '1', 'ผ'].includes(s.grade)).length;
       const good = D.students.filter((s) => ['4', '3.5', '3'].includes(s.grade)).length;
-      $('#scBody').innerHTML = `<div class="card noprint sc-ppbar"><span class="muted small">เอกสารพร้อมพิมพ์ A4 · ช่องที่ยังไม่ครบแสดงเป็นว่าง และเกรด ร</span></div>
+      $('#scBody').innerHTML = `<div class="card noprint sc-ppbar"><span class="muted small">เอกสารพร้อมพิมพ์ A4 · ช่องที่ยังไม่ครบแสดงเป็นว่าง และเกรด ร</span><button type="button" class="ghost sm" id="sgsDl">⬇️ ส่งออกสำหรับ SGS (CSV)</button></div>
         <div id="pp5Cap" class="pp5"><div class="pp5-h"><b>แบบบันทึกผลการพัฒนาคุณภาพผู้เรียน (ปพ.5)</b><span>${esc(D.school)}</span>
           <div class="pp5-meta"><span>รายวิชา <b>${esc(C.code)} ${esc(C.name)}</b></span><span>ชั้น <b>${esc(C.room)}</b></span><span>${termTxt(D.term)}</span><span>${C.per_week} คาบ/สัปดาห์</span><span>ครูผู้สอน <b>${esc(C.teachers)}</b></span></div></div>
           <table class="pp5-t"><thead><tr><th rowspan="2">เลขที่</th><th rowspan="2">เลขประจำตัว</th><th rowspan="2" class="l">ชื่อ-นามสกุล</th>${S.top.map((k) => `<th>${esc(k.name)}</th>`).join('')}<th>รวม</th><th rowspan="2">เกรด</th><th rowspan="2">เวลาเรียน<br>(%)</th></tr>
@@ -376,6 +372,9 @@ export function install(x) {
           <div class="pp5-sign">${['ครูผู้สอน', 'หัวหน้ากลุ่มสาระการเรียนรู้', 'หัวหน้างานวัดผล', 'รองผู้อำนวยการฝ่ายวิชาการ', 'ผู้อำนวยการโรงเรียน'].map((t, i) => `<div><span>ลงชื่อ ..............................................</span><span>(${i === 0 ? esc(C.teachers.split(',')[0] || '') : '..............................................'})</span><span>${t}</span></div>`).join('')}</div>
           <div class="pp5-ft">พิมพ์จากระบบ Actions เมื่อ ${new Date().toLocaleString('th-TH')}${D.status?.approved_at ? ' · งานวัดผลอนุมัติแล้ว' : ' · ฉบับร่าง (ยังไม่อนุมัติ)'}</div></div>
         ${xbar('#pp5Cap', `ปพ.5 ${C.code} ${C.room}`)}`;
+      $('#sgsDl').onclick = async () => {
+        try { const r = await GET(`/api/scores/sgs?sub=${sub}&cid=${cid}`); downloadCSV(`ผลการเรียน SGS ${C.code} ${C.room}`, sgsRows(r.courses)); } catch (e) { toast(e.message); }
+      };
     }
 
     status();

@@ -7,7 +7,7 @@ const LOOK = { 1: ['ม', 'blue'], 2: ['ข', 'rose'], 3: ['ส', 'amber'], 4: [
 const ST = { open: ['เปิดรับ', 'good'], full: ['เต็ม', 'warn'], closed: ['ปิด', ''] };
 
 export function install(x) {
-  const { pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, xbar, templateBox, parseCSV, mapRows, normGrade } = x;
+  const { pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, xbar, templateBox, readTable, TABLE_ACCEPT, mapRows, normGrade } = x;
   const staff = () => state.me?.user.kind === 'staff';
   const gl = (d, codes) => (codes.length ? codes.map((c) => d.grades.find((g) => g.code === c)?.label || c).join(' ') : 'ทุกชั้น');
   const untilTxt = (u) => (u ? `ถึง ${thaiDate(u.slice(0, 10))} ${u.slice(11, 16)} น.` : '');
@@ -191,7 +191,7 @@ export function install(x) {
           <div class="cl-row"><label class="cl-sw"><input type="checkbox" name="open" ${d.reg.set ? 'checked' : ''}> เปิดให้นักเรียน/ผู้ปกครองเลือกชุมนุม</label>
           <div><label>ปิดรับอัตโนมัติ (เว้นว่างได้)</label><input type="datetime-local" name="until" value="${esc((d.reg.until || '').replace(' ', 'T'))}"></div></div>
           <button type="submit">บันทึก</button><p class="out"></p></form>
-        <div class="card"><b>นำเข้าชุมนุมจากไฟล์</b>${templateBox('clubs')}<input type="file" id="clFile" accept=".csv,text/csv"><p class="out" id="clOut"></p></div>` : ''}
+        <div class="card"><b>นำเข้าชุมนุมจากไฟล์</b>${templateBox('clubs')}<input type="file" id="clFile" accept="${TABLE_ACCEPT}"><p class="out" id="clOut"></p></div>` : ''}
       <div id="clRep"><div class="card"><div class="sc-ch"><b>สรุปรายห้อง</b><span class="muted small">ผ่าน ${tot.p} · ไม่ผ่าน ${tot.f}</span></div><div class="scroll"><table class="sc-att"><thead><tr><th class="l">ห้อง</th><th>นักเรียน</th><th>มีชุมนุม</th><th>ยังไม่มี</th><th>ผ</th><th>มผ</th></tr></thead>
         <tbody>${r.rooms.map((x) => `<tr class="${x.n - x.joined ? 'bad' : ''}"><td class="l">${esc(x.label)}</td><td>${x.n}</td><td>${x.joined}</td><td><b>${x.n - x.joined || '-'}</b></td><td>${x.pass || '-'}</td><td>${x.fail || '-'}</td></tr>`).join('')}</tbody></table></div></div>
       <div class="card"><div class="sc-ch"><b>นักเรียนที่ยังไม่มีชุมนุม (${r.none.length})</b>${d.can_edit_all ? '<span class="muted small noprint">เลือกชุมนุมให้ได้ทันที</span>' : ''}</div>
@@ -207,7 +207,9 @@ export function install(x) {
       const file = e.target.files[0];
       if (!file) return;
       const out = $('#clOut');
-      const rows = mapRows(parseCSV(await file.text()), { name: ['ชื่อชุมนุม', 'ชุมนุม', 'name'], teachers: ['ครูที่ปรึกษา', 'ครู', 'teachers'], capacity: ['จำนวนรับ', 'capacity'], grades: ['ระดับชั้น', 'ชั้น', 'grades'], place: ['สถานที่', 'place'], detail: ['รายละเอียด', 'detail'] })
+      let table;
+      try { table = await readTable(file); } catch (er) { out.className = 'out err'; out.textContent = er.message; return; }
+      const rows = mapRows(table, { name: ['ชื่อชุมนุม', 'ชุมนุม', 'name'], teachers: ['ครูที่ปรึกษา', 'ครู', 'teachers'], capacity: ['จำนวนรับ', 'capacity'], grades: ['ระดับชั้น', 'ชั้น', 'grades'], place: ['สถานที่', 'place'], detail: ['รายละเอียด', 'detail'] })
         .filter((x) => x.name).map((x) => ({ ...x, grades: (x.grades || '').split(/[,\s]+/).filter(Boolean).map((g) => normGrade(g)).join(',') }));
       if (!rows.length) { out.className = 'out err'; out.textContent = 'ไม่พบข้อมูล ตรวจหัวตารางให้ตรงกับไฟล์ตัวอย่าง'; return; }
       if (!confirm(`นำเข้า ${rows.length} ชุมนุม?`)) return;

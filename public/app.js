@@ -1,16 +1,18 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.4.2';
-import { install as installCheck } from './check.js?v=0.4.2';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.4.2';
-import { install as installGood } from './good.js?v=0.4.2';
-import { install as installGate } from './gate.js?v=0.4.2';
-import { install as installStats } from './stats.js?v=0.4.2';
-import { install as installMyclass } from './myclass.js?v=0.4.2';
-import { install as installStudent } from './student.js?v=0.4.2';
-import { install as installStaff } from './staff.js?v=0.4.2';
-import { install as installScore } from './score.js?v=0.4.2';
-import { install as installReq } from './req.js?v=0.4.2';
-import { install as installClub } from './club.js?v=0.4.2';
+import { install } from './school.js?v=0.4.3';
+import { install as installCheck } from './check.js?v=0.4.3';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.4.3';
+import { install as installGood } from './good.js?v=0.4.3';
+import { install as installGate } from './gate.js?v=0.4.3';
+import { install as installStats } from './stats.js?v=0.4.3';
+import { install as installMyclass } from './myclass.js?v=0.4.3';
+import { install as installStudent } from './student.js?v=0.4.3';
+import { install as installStaff } from './staff.js?v=0.4.3';
+import { install as installScore } from './score.js?v=0.4.3';
+import { install as installReq } from './req.js?v=0.4.3';
+import { install as installClub } from './club.js?v=0.4.3';
+import { parseCSV, readTable, TABLE_ACCEPT } from './xlsx.js?v=0.4.3';
+import { install as installReg, downloadCSV, sgsRows } from './reg.js?v=0.4.3';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -82,39 +84,16 @@ const thaiTime = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleString(
 const thaiDate = (d) => new Date(d + 'T00:00:00+07:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 // ---------- อ่านไฟล์ CSV (Excel → Save As → CSV UTF-8) ----------
-function parseCSV(text) {
-  text = text.replace(/^﻿/, '');
-  const rows = [];
-  let row = [], cell = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) {
-      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (ch === '"') q = false;
-      else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ',') { row.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell); cell = '';
-      if (row.some((c) => c.trim())) rows.push(row);
-      row = [];
-    } else cell += ch;
-  }
-  row.push(cell);
-  if (row.some((c) => c.trim())) rows.push(row);
-  return rows;
-}
 
 // แปลงหัวตารางภาษาไทย/อังกฤษ และรูปแบบชั้นจาก DMC ให้เป็นรูปแบบเดียว
 const STUDENT_COLS = {
-  student_code: ['เลขประจำตัว', 'เลขประจำตัวนักเรียน', 'รหัสนักเรียน', 'student_code', 'id'],
+  student_code: ['เลขประจำตัว', 'เลขประจำตัวนักเรียน', 'รหัสนักเรียน', 'รหัสประจำตัว', 'student_code', 'id'],
   prefix: ['คำนำหน้า', 'คำนำหน้าชื่อ', 'prefix'],
-  first_name: ['ชื่อ', 'first_name', 'name'],
-  last_name: ['นามสกุล', 'last_name', 'surname'],
+  first_name: ['ชื่อ', 'ชื่อนักเรียน', 'first_name', 'name'],
+  last_name: ['นามสกุล', 'นามสกุลนักเรียน', 'last_name', 'surname'],
   gender: ['เพศ', 'gender', 'sex'],
   class: ['ชั้น/ห้อง', 'ห้องเรียน', 'class'],
-  grade: ['ชั้น', 'ระดับชั้น', 'grade'],
+  grade: ['ชั้น', 'ระดับชั้น', 'ชั้นเรียน', 'grade'],
   room: ['ห้อง', 'room'],
   number: ['เลขที่', 'number', 'no'],
 };
@@ -132,14 +111,23 @@ const STAFF_COLS = {
 const ROLE_WORDS = [[/ผู้บริหาร|ผอ|รอง/, 'director'], [/ทะเบียน/, 'registrar'], [/ตารางสอน/, 'timetable'], [/กิจการ|ปกครอง|วินัย/, 'discipline'], [/ประตู|สาย|กักแถว/, 'gate'], [/อนุมัติ/, 'goodness_approver'], [/วัดผล|วิชาการ/, 'academic'], [/กิจกรรม|ชุมนุม/, 'activity']];
 const parseRoles = (t) => ['teacher', ...ROLE_WORDS.filter(([re]) => re.test(String(t || ''))).map(([, k]) => k)];
 
+// หาแถวหัวตารางเอง (ไฟล์จาก DMC/SGS มักมีชื่อรายงานอยู่บรรทัดบน) แล้วจับคู่คอลัมน์ตามชื่อ
+const normH = (h) => String(h || '').replace(/[\s\u200b]+/g, '').toLowerCase();
 function mapRows(rows, cols) {
-  const head = rows[0].map((h) => h.trim().toLowerCase());
+  if (!rows.length) return [];
+  let hi = 0, best = -1;
+  rows.slice(0, 15).forEach((r, i) => {
+    const hs = r.map(normH);
+    const n = Object.values(cols).filter((names) => names.some((x) => hs.includes(normH(x)))).length;
+    if (n > best) { best = n; hi = i; }
+  });
+  const head = rows[hi].map(normH);
   const idx = {};
   for (const [key, names] of Object.entries(cols)) {
-    const i = head.findIndex((h) => names.some((n) => n.toLowerCase() === h));
-    if (i >= 0) idx[key] = i;
+    const i = names.map((n) => head.indexOf(normH(n))).find((i) => i >= 0);
+    if (i !== undefined) idx[key] = i;
   }
-  return rows.slice(1).map((r) => Object.fromEntries(Object.entries(idx).map(([k, i]) => [k, (r[i] || '').trim()])));
+  return rows.slice(hi + 1).map((r) => Object.fromEntries(Object.entries(idx).map(([k, i]) => [k, String(r[i] ?? '').trim()])));
 }
 
 function normGrade(g) {
@@ -152,8 +140,8 @@ function normGrade(g) {
   return g;
 }
 
-function studentRows(text) {
-  return mapRows(parseCSV(text), STUDENT_COLS).map((r) => ({
+function studentRows(table) {
+  return mapRows(table, STUDENT_COLS).filter((r) => r.student_code || r.first_name).map((r) => ({
     ...r,
     class: r.class ? normGrade(r.class.split('/')[0]) + (r.class.includes('/') ? '/' + r.class.split('/')[1].trim() : '') : `${normGrade(r.grade)}/${r.room}`,
   }));
@@ -378,20 +366,21 @@ async function importPanels(el) {
   const { term } = await GET('/api/classrooms');
   el.innerHTML = `
     <div class="card"><h2 style="margin-top:0">นักเรียน</h2>
-      <p class="muted small">ไฟล์ CSV (ใน Excel: บันทึกเป็น → CSV UTF-8) หัวตาราง: <b>เลขประจำตัว, คำนำหน้า, ชื่อ, นามสกุล, เพศ, ชั้น, ห้อง, เลขที่</b> หรือใช้คอลัมน์ <b>ชั้น/ห้อง</b> แบบ ม.4/2 ไฟล์จาก DMC ใช้ได้ถ้ามีหัวตารางเหล่านี้</p>
+      <p class="muted small">ไฟล์ Excel (.xlsx) หรือ CSV หัวตาราง: <b>เลขประจำตัว, คำนำหน้า, ชื่อ, นามสกุล, เพศ, ชั้น, ห้อง, เลขที่</b> หรือใช้คอลัมน์ <b>ชั้น/ห้อง</b> แบบ ม.4/2 ไฟล์ที่ส่งออกจาก DMC ใช้ได้ทันที (ระบบไม่เก็บเลขประจำตัวประชาชน)</p>
       ${templateBox('students')}
-      <input type="file" id="sf" accept=".csv,text/csv">
+      <input type="file" id="sf" accept="${TABLE_ACCEPT}">
       <div id="so"></div></div>
     <div class="card"><h2 style="margin-top:0">ครูและบุคลากร</h2>
       <p class="muted small">หัวตาราง: <b>ชื่อ-สกุล, อีเมล, รหัสครู, ครูประจำชั้น, ตำแหน่ง, กลุ่มสาระ, โทร, บทบาท</b> (เฉพาะ 2 คอลัมน์แรกที่จำเป็น · ครูประจำชั้นเช่น ม.4/2 · บทบาทเช่น "ผู้บริหาร", "ตารางสอน", "ทะเบียน", "กิจการนักเรียน", "เช็คสาย") ระบบจะสร้างลิงก์เชิญให้ส่งต่อครูแต่ละคน ครูเข้าระบบด้วยอีเมลหรือรหัสครูก็ได้</p>
       ${templateBox('staff')}
-      <input type="file" id="tf" accept=".csv,text/csv">
+      <input type="file" id="tf" accept="${TABLE_ACCEPT}">
       <div id="to"></div></div>`;
   $('#sf').onchange = async (ev) => {
     const out = $('#so');
     const file = ev.target.files[0];
     if (!file || !term) return;
-    const rows = studentRows(await file.text());
+    let rows;
+    try { rows = studentRows(await readTable(file)); } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
     out.innerHTML = '<p class="muted">กำลังตรวจ…</p>';
     try {
       const check = await api('POST', '/api/admin/import/students', { term_id: term.id, rows, dry_run: true });
@@ -412,7 +401,7 @@ async function importPanels(el) {
     const out = $('#to');
     const file = ev.target.files[0];
     if (!file) return;
-    const rows = mapRows(parseCSV(await file.text()), STAFF_COLS).map((r) => ({ ...r, roles: parseRoles(r.roles), homeroom: r.homeroom ? normGrade(r.homeroom.split('/')[0]) + '/' + (r.homeroom.split('/')[1] || '').trim() : '' }));
+    const rows = mapRows(await readTable(file), STAFF_COLS).map((r) => ({ ...r, roles: parseRoles(r.roles), homeroom: r.homeroom ? normGrade(r.homeroom.split('/')[0]) + '/' + (r.homeroom.split('/')[1] || '').trim() : '' }));
     try {
       const r = await api('POST', '/api/admin/import/staff', { rows });
       const links = r.results.filter((x) => x.invite_url);
@@ -742,7 +731,7 @@ async function logout() {
   boot();
 }
 
-install({ pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, thaiTime, app, parseCSV, mapRows, normGrade, adminTabs: ADMIN_TABS, logout, xbar, templateBox });
+install({ pages, api, GET, $, esc, toast, onSubmit, state, todayTH, thaiDate, thaiTime, app, parseCSV, readTable, TABLE_ACCEPT, mapRows, normGrade, adminTabs: ADMIN_TABS, logout, xbar, templateBox });
 installCheck({ pages, GET, $, esc, toast, state, todayTH, thaiTime, app, loadQ, saveQ, opId, flushQueue, xbar });
 installGood({ pages, api, GET, $, esc, toast, state, todayTH, app, xbar });
 installGate({ pages, api, GET, $, esc, toast, state, app, xbar });
@@ -752,7 +741,8 @@ installStudent({ pages, GET, api, $, esc, toast, state, app, xbar });
 installStaff({ pages, GET, api, $, esc, toast, state, app, todayTH });
 installScore({ pages, GET, api, $, esc, toast, state, app, xbar });
 installReq({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, bellTick });
-installClub({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, xbar, templateBox, parseCSV, mapRows, normGrade });
+installReg({ pages, GET, api, $, esc, toast, state, app, xbar, templateBox, readTable, TABLE_ACCEPT, studentRows });
+installClub({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, xbar, templateBox, readTable, TABLE_ACCEPT, mapRows, normGrade });
 installExport(toast);
 installTemplates();
 

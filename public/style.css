@@ -1026,3 +1026,13 @@ button.busy::after, .btn.busy::after { content: ''; display: inline-block; width
 .apps { grid-template-columns: repeat(4, minmax(0, 1fr)); } .app .lb { overflow-wrap: anywhere; max-width: 100%; }
 @media (min-width: 560px) { .apps { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (min-width: 860px) { .apps { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+/* ===== งานทะเบียน ===== */
+.rg { max-width: 1100px; margin: 0 auto; }
+.rg-steps { margin: 6px 0; padding-left: 20px; line-height: 1.7; }
+.rg-diff { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.rg-flt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .rg-flt input[type=search] { flex: 2; min-width: 200px; } .rg-flt select { flex: 1; min-width: 140px; width: auto; }
+.rg-ck, .rg-all { display: flex; align-items: center; gap: 6px; font-weight: 400; margin: 0; } .rg-ck input, .rg-all input { width: auto; }
+.rg-st { width: auto; min-height: 32px; padding: 2px 8px; font-size: 13px; border-radius: 999px; font-weight: 700; }
+.rg-st.good { background: #ecfdf5; color: #065f46; } .rg-st.warn { background: #fffbeb; color: #92400e; } .rg-st.info { background: #eff6ff; color: #1e40af; } .rg-st.bad { background: #fef2f2; color: #991b1b; }
+.sc-ppbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.rg details summary { cursor: pointer; font-weight: 700; margin: 8px 0; }

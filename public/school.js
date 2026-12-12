@@ -13,6 +13,7 @@ const P = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3"/>',
   user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>',
+  folder: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><path d="M8 14h8"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   note: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 12h6M10 16h4"/>',
   door: '<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h8A1.5 1.5 0 0 1 16 4.5V21M3 21h18M12.5 12h.01"/><path d="m19 9 2 2-2 2M16 11h5"/>',
@@ -67,6 +68,7 @@ export function install(x) {
       ['#/myclass?t=ov', 'chart', 'g-cyan', 'รายงานของฉัน', true],
       ['#/score', 'book', 'g-indigo', 'คะแนนเก็บ / ปพ.5', true],
       ['#/club', 'flag', 'g-lime', 'ชุมนุม', true],
+      ['#/reg', 'folder', 'g-sky', 'งานทะเบียน', has('registrar', 'academic', 'director')],
       ['#/req?t=hr', 'note', 'g-rose', 'คำร้องนักเรียน', h.homerooms?.length || has('discipline', 'director', 'deputy'), h.req_todo],
       ['#/req?t=gate', 'door', 'g-amber', 'นักเรียนขอออก', has('gate', 'discipline', 'director', 'deputy'), h.exits_today],
       ['#/subs', 'swap', 'g-orange', 'สอนแทน', true, h.subs_unseen],
@@ -445,11 +447,13 @@ export function install(x) {
       ครู = รหัสครู (เช่น T001) หรืออีเมล หรือชื่อ-สกุล · วัน = จันทร์–ศุกร์ หรือ 1–5 · ห้อง = ม.4/2 · สถานที่เว้นว่างได้</p>
       ${x.templateBox('timetable')}
       <label><input type="checkbox" id="rep" checked> แทนที่ตารางเดิมของภาคเรียนนี้ทั้งหมด</label>
-      <input type="file" id="f" accept=".csv,text/csv"><div id="o"></div></div>`;
+      <input type="file" id="f" accept="${x.TABLE_ACCEPT}"><div id="o"></div></div>`;
     $('#f').onchange = async (ev) => {
       const file = ev.target.files[0];
       if (!file) return;
-      const rows = x.mapRows(x.parseCSV(await file.text()), { teacher: ['ครู', 'รหัสครู', 'teacher'], day: ['วัน', 'day'], slot: ['คาบ', 'slot', 'period'], classroom: ['ห้อง', 'ชั้น/ห้อง', 'classroom'], code: ['รหัสวิชา', 'code'], name: ['ชื่อวิชา', 'วิชา', 'name'], place: ['สถานที่', 'place'] })
+      let tbl;
+      try { tbl = await x.readTable(file); } catch (e) { $('#o').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+      const rows = x.mapRows(tbl, { teacher: ['ครู', 'รหัสครู', 'teacher'], day: ['วัน', 'day'], slot: ['คาบ', 'slot', 'period'], classroom: ['ห้อง', 'ชั้น/ห้อง', 'classroom'], code: ['รหัสวิชา', 'code'], name: ['ชื่อวิชา', 'วิชา', 'name'], place: ['สถานที่', 'place'] })
         .map((r) => ({ ...r, classroom: r.classroom ? x.normGrade(r.classroom.split('/')[0]) + '/' + (r.classroom.split('/')[1] || '').trim() : '' }));
       const o = $('#o');
       try {
