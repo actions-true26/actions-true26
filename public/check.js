@@ -71,7 +71,7 @@ export function install(x) {
       const now = d === todayTH() ? nowHM() : '00:00';
       const end = (sl) => slots.find((x) => x.slot === sl)?.ends || '99';
       const start = (sl) => slots.find((x) => x.slot === sl)?.starts || '99';
-      const mineToday = wk.entries.filter((e) => e.weekday === weekdayOf(d)).sort((a, b) => a.slot - b.slot);
+      const mineToday = [...wk.entries.filter((e) => e.weekday === weekdayOf(d)), ...(wk.subs || []).filter((y) => y.on_date === d && y.sub_id === state.me?.user.id)].sort((a, b) => a.slot - b.slot);
       const cur = mineToday.find((e) => start(e.slot) <= now && now < end(e.slot));
       const next = mineToday.find((e) => start(e.slot) > now);
       const last = [...mineToday].reverse().find((e) => end(e.slot) <= now);
@@ -423,11 +423,12 @@ export function install(x) {
     const used = wk.slots.filter((x) => x.slot === 0 ? wk.lineup.length : true);
     const now = nowHM();
     const past = (date, sl) => date < wk.today || (date === wk.today && (wk.slots.find((x) => x.slot === sl)?.ends || '99') <= now);
-    const cell = (date, sl, cid, top, sub) => {
+    const me = state.me?.user.id;
+    const cell = (date, sl, cid, top, sub, extra = '') => {
       const k = `${cid}|${date}|${sl}`;
       const st = taken.has(k) ? 'ok' : past(date, sl) ? 'miss' : '';
       const cur = cid === c && sl === s && date === d ? 'cur' : '';
-      return `<a class="ck-wc ${cur}" href="#/check?c=${cid}&s=${sl}&d=${date}"><b>${esc(top)}</b><small>${esc(sub)}</small>${st ? `<i class="${st}">${ic(st === 'ok' ? 'ok' : 'x')}</i>` : ''}</a>`;
+      return `<a class="ck-wc ${cur} ${extra}" href="#/check?c=${cid}&s=${sl}&d=${date}"><b>${esc(top)}</b><small>${esc(sub)}</small>${st ? `<i class="${st}">${ic(st === 'ok' ? 'ok' : 'x')}</i>` : ''}</a>`;
     };
     const monday = wk.days[0];
     const weekSel = [-1, 0, 1].map((n) => addDays(monday, n * 7));
@@ -444,7 +445,11 @@ export function install(x) {
           ${hol[date] ? `<td colspan="${used.length}" class="ck-whol">วันหยุด: ${esc(hol[date])}</td>` : used.map((x) => {
             if (x.slot === 0) return `<td>${wk.lineup.map((r) => cell(date, 0, r.classroom_id, 'เข้าแถว', r.label)).join('')}</td>`;
             const e = wk.entries.filter((t) => t.weekday === i + 1 && t.slot === x.slot);
-            return `<td>${e.map((t) => cell(date, t.slot, t.classroom_id, t.subject_code || 'คาบสอน', t.label)).join('')}</td>`;
+            const sb = (wk.subs || []).filter((y) => y.on_date === date && y.slot === x.slot);
+            const away = new Set(sb.filter((y) => y.owner_id === me).map((y) => y.classroom_id));
+            return `<td>${e.map((t) => away.has(t.classroom_id)
+              ? `<span class="ck-wc away"><b>${esc(t.subject_code || 'คาบสอน')}</b><small>${esc(t.label)} · มีผู้สอนแทน</small></span>`
+              : cell(date, t.slot, t.classroom_id, t.subject_code || 'คาบสอน', t.label)).join('')}${sb.filter((y) => y.sub_id === me).map((y) => cell(date, y.slot, y.classroom_id, 'สอนแทน', `${y.label} · แทน ${y.owner_name}`, 'sub')).join('')}</td>`;
           }).join('')}</tr>`).join('')}</tbody>
       </table></div>
       ${!wk.entries.length ? '<p class="muted small" style="margin:8px 4px 0">ยังไม่มีตารางสอนของท่านในระบบ (ผู้ดูแลนำเข้าได้ที่ ผู้ดูแลระบบ → ตารางสอน)</p>' : ''}`;

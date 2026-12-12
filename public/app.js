@@ -1,12 +1,13 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.3.8';
-import { install as installCheck } from './check.js?v=0.3.8';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.8';
-import { install as installGood } from './good.js?v=0.3.8';
-import { install as installGate } from './gate.js?v=0.3.8';
-import { install as installStats } from './stats.js?v=0.3.8';
-import { install as installMyclass } from './myclass.js?v=0.3.8';
-import { install as installStudent } from './student.js?v=0.3.8';
+import { install } from './school.js?v=0.3.9';
+import { install as installCheck } from './check.js?v=0.3.9';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.3.9';
+import { install as installGood } from './good.js?v=0.3.9';
+import { install as installGate } from './gate.js?v=0.3.9';
+import { install as installStats } from './stats.js?v=0.3.9';
+import { install as installMyclass } from './myclass.js?v=0.3.9';
+import { install as installStudent } from './student.js?v=0.3.9';
+import { install as installStaff } from './staff.js?v=0.3.9';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,6 +25,7 @@ async function api(method, path, body) {
   if (!res.ok) {
     const e = new Error(data.error || `เกิดข้อผิดพลาด (${res.status})`);
     e.status = res.status;
+    e.data = data;
     throw e;
   }
   return data;
@@ -418,7 +420,7 @@ const ADMIN_TABS = [['school', 'โรงเรียน', (el) => adminSchool(e
 const ADMIN_MENU = [
   ['periods', '⏰', 'amber', 'ตั้งค่าเวลาคาบ', 'เวลาเข้าแถวและเวลาแต่ละคาบ ใช้กับเช็คชื่อ ตารางสอน และเช็คสาย'],
   ['holidays', '🏖️', 'amber', 'ตั้งค่าวันหยุด', 'วันหยุดราชการ + วันหยุดของโรงเรียน (ไม่นับเป็นวันเรียน)'],
-  ['users', '🛡️', 'slate', 'ตั้งค่าบทบาท / ผู้ใช้', 'กำหนด ผอ. / ทะเบียน / ตารางสอน / เวรประตู / ปิดบัญชี'],
+  ['users', '🛡️', 'slate', 'ตั้งค่าบทบาท / ผู้ใช้', 'กำหนดหัวหน้ากลุ่มสาระ / รอง ผอ. / ผอ. / ผู้ช่วยจัดสอนแทน / ปิดบัญชี'],
   ['timetable', '📅', 'teal', 'ตารางสอน', 'นำเข้าตารางสอนทั้งโรงเรียนจากไฟล์ Excel/CSV'],
   ['import', '📥', 'sky', 'นำเข้านักเรียน / บุคลากร', 'ไฟล์ตัวอย่างพร้อมกรอก · ห้องเรียน · ครูที่ปรึกษา'],
   ['good', '💗', 'pink', 'รายการความดี', 'ตั้งค่ารายการให้คะแนน / หักคะแนน และรายการที่ต้องอนุมัติ'],
@@ -435,7 +437,11 @@ pages.admin = async (params) => {
       <div class="adm-hd"><span>🛠️</span><div><b>จัดการ (ผู้ดูแลระบบ)</b><small>${esc(state.settings?.school?.name || '')}</small></div></div>
       <div class="adm-menu">${ADMIN_MENU.map(([k, i, c, t, d]) => `<a href="#/admin?t=${k}" class="adm-it ${c}"><span class="ic">${i}</span><span><b>${t}</b><small>${d}</small></span></a>`).join('')}
         ${ADMIN_TABS.filter((t) => !ADMIN_MENU.some((m) => m[0] === t[0])).map(([k, t]) => `<a href="#/admin?t=${k}" class="adm-it slate"><span class="ic">⚙️</span><span><b>${esc(t)}</b><small>ตั้งค่าเพิ่มเติม</small></span></a>`).join('')}</div>
-      <div class="adm-more"><a href="#/setup" class="adm-it slate"><span class="ic">🧭</span><span><b>ตัวช่วยตั้งค่าครั้งแรก</b><small>ทำตามขั้นตอนเมื่อเริ่มใช้ระบบ</small></span></a>
+      <div class="adm-more">
+        <a href="#/subs?t=assign" class="adm-it violet"><span class="ic">🗓️</span><span><b>จัดครูสอนแทน</b><small>เลือกครูที่ไม่อยู่ → ผังครูว่าง → มอบหมายรายคาบ</small></span></a>
+        <a href="#/leave?t=review" class="adm-it sky"><span class="ic">✈️</span><span><b>รายการแจ้งไปราชการ/ลา</b><small>รับทราบ · เห็นชอบ · อนุมัติ ตามลำดับขั้น</small></span></a>
+        <a href="#/subs?t=stats" class="adm-it indigo"><span class="ic">📈</span><span><b>สถิติ/ประวัติสอนแทน</b><small>จำนวนคาบที่ครูแต่ละคนสอนแทน และประวัติย้อนหลัง</small></span></a>
+        <a href="#/setup" class="adm-it slate"><span class="ic">🧭</span><span><b>ตัวช่วยตั้งค่าครั้งแรก</b><small>ทำตามขั้นตอนเมื่อเริ่มใช้ระบบ</small></span></a>
         <a href="#/report?t=teach" class="adm-it indigo"><span class="ic">📊</span><span><b>สถิติครู</b><small>การเช็คชื่อคาบสอน และการเช็คเข้าแถว</small></span></a></div></div>`;
     return;
   }
@@ -535,29 +541,62 @@ async function adminSchool(el) {
 }
 
 async function adminUsers(el) {
-  const users = await GET('/api/admin/users');
-  el.innerHTML = `<div class="card" style="overflow:auto"><table>
-    <thead><tr><th>ชื่อ</th><th>อีเมล</th><th>บทบาท</th><th>สถานะ</th><th></th></tr></thead>
-    <tbody>${users.map((u) => `<tr data-id="${u.id}"><td>${esc(u.display_name)}</td><td class="small">${esc(u.email)}</td>
-      <td class="small">${esc(u.roles.join(', '))}</td>
-      <td><span class="pill ${u.status === 'active' ? 'good' : u.status === 'disabled' ? 'bad' : ''}">${{ active: 'ใช้งาน', invited: 'รอตอบรับ', disabled: 'ปิด' }[u.status]}</span></td>
-      <td>${u.status !== 'active' ? '<button class="link" data-act="invite">ลิงก์เชิญ</button> ' : ''}${u.id !== state.me.user.id ? `<button class="link" data-act="${u.status === 'disabled' ? 'enable' : 'disable'}">${u.status === 'disabled' ? 'เปิด' : 'ปิด'}</button>` : ''}</td></tr>`).join('')}</tbody>
-    </table><div id="uo"></div></div>
-    <p class="muted small">เพิ่มครูหลายคนพร้อมกันได้ที่แท็บ "นำเข้า"</p>`;
-  el.addEventListener('click', async (ev) => {
+  const [users, roles] = await Promise.all([GET('/api/admin/users'), GET('/api/admin/roles')]);
+  const RL = Object.fromEntries(roles.map((r) => [r.key, r.label]));
+  const groups = [...new Set(users.map((u) => u.subject_group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+  let g = '';
+  let q = '';
+  let open = 0;
+  const draw = () => {
+    const list = users.filter((u) => (!g || u.subject_group === g) && (!q || (u.display_name + (u.email || '') + (u.staff_code || '')).toLowerCase().includes(q.toLowerCase())));
+    el.innerHTML = `<div class="card">
+      <div class="row"><div><label>กลุ่มสาระ</label><select id="uG"><option value="">ทุกกลุ่มสาระ</option>${groups.map((x) => `<option ${x === g ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+        <div><label>ค้นหา <span class="muted small">${list.length} คน</span></label><input id="uQ" placeholder="ชื่อ อีเมล หรือรหัสครู" value="${esc(q)}"></div></div>
+      <p class="muted small" style="margin:6px 0 0">หัวหน้ากลุ่มสาระ / ผู้ช่วยจัดสอนแทน ใช้ "กลุ่มสาระ" ของตัวเองเป็นขอบเขต · รอง ผอ. เห็นชอบ และ ผอ. (ผู้บริหาร) อนุมัติการไปราชการ/ลา</p></div>
+      <div class="adm-users">${list.map((u) => `<div class="adm-u" data-id="${u.id}">
+        <div class="adm-uh"><div><b>${esc(u.display_name)}</b><small>${esc([u.staff_code, u.subject_group || 'ยังไม่ระบุกลุ่มสาระ', u.email].filter(Boolean).join(' · '))}</small></div>
+          <span class="pill ${u.status === 'active' ? 'good' : u.status === 'disabled' ? 'bad' : ''}">${{ active: 'ใช้งาน', invited: 'รอตอบรับ', disabled: 'ปิด' }[u.status]}</span></div>
+        <div class="adm-roles">${u.roles.map((k) => `<span class="adm-r ${k}">${esc(RL[k] || k)}</span>`).join('')}</div>
+        ${open === u.id ? `<div class="adm-edit">
+          <label>กลุ่มสาระ / ฝ่าย</label><input data-k="grp" list="grpList" value="${esc(u.subject_group || '')}" placeholder="เช่น คณิตศาสตร์">
+          <label>บทบาท</label><div class="adm-rchk">${roles.map((r) => `<label><input type="checkbox" value="${r.key}" ${u.roles.includes(r.key) ? 'checked' : ''} ${r.key === 'admin' && u.id === state.me.user.id ? 'disabled' : ''}> ${esc(r.label)}</label>`).join('')}</div>
+          <div class="actions"><button type="button" class="ghost" data-act="close">ปิด</button><button type="button" data-act="save">บันทึกบทบาท</button></div></div>` : ''}
+        <div class="adm-ua"><button class="link" data-act="edit">${open === u.id ? '' : 'ตั้งค่าบทบาท'}</button>${u.status !== 'active' ? '<button class="link" data-act="invite">ลิงก์เชิญ</button>' : ''}${u.id !== state.me.user.id ? `<button class="link" data-act="${u.status === 'disabled' ? 'enable' : 'disable'}">${u.status === 'disabled' ? 'เปิดบัญชี' : 'ปิดบัญชี'}</button>` : ''}</div>
+      </div>`).join('')}</div><datalist id="grpList">${groups.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      <div id="uo"></div><p class="muted small">เพิ่มครูหลายคนพร้อมกันได้ที่ "นำเข้านักเรียน / บุคลากร"</p>`;
+    $('#uG').onchange = (e) => { g = e.target.value; draw(); };
+    $('#uQ').oninput = (e) => { q = e.target.value; const p = e.target.selectionStart; draw(); const n = $('#uQ'); n.focus(); n.setSelectionRange(p, p); };
+  };
+  el.onclick = async (ev) => {
     const b = ev.target.closest('button[data-act]');
     if (!b) return;
-    const id = b.closest('tr').dataset.id;
+    const card = b.closest('.adm-u');
+    const id = Number(card.dataset.id);
+    const u = users.find((x) => x.id === id);
     try {
+      if (b.dataset.act === 'edit') { open = id; draw(); return; }
+      if (b.dataset.act === 'close') { open = 0; draw(); return; }
+      if (b.dataset.act === 'save') {
+        const rs = [...card.querySelectorAll('.adm-rchk input:checked')].map((i) => i.value);
+        if (u.id === state.me.user.id && !rs.includes('admin')) rs.push('admin');
+        const grp = card.querySelector('[data-k=grp]').value.trim();
+        await api('PUT', `/api/admin/users/${id}/roles`, { roles: rs, subject_group: grp });
+        u.roles = rs; u.subject_group = grp; open = 0;
+        toast('บันทึกบทบาทแล้ว');
+        draw();
+        return;
+      }
       if (b.dataset.act === 'invite') {
         const r = await api('POST', `/api/admin/users/${id}/invite`);
-        $('#uo').innerHTML = `<p class="small">ลิงก์เชิญ (14 วัน):</p><pre class="box">${esc(r.invite_url)}</pre>`;
-      } else {
-        await api('PUT', `/api/admin/users/${id}/status`, { status: b.dataset.act === 'enable' ? 'active' : 'disabled' });
-        adminUsers(el);
+        $('#uo').innerHTML = `<div class="card"><p class="small">ลิงก์เชิญของ ${esc(u.display_name)} (14 วัน):</p><pre class="box">${esc(r.invite_url)}</pre></div>`;
+        return;
       }
+      await api('PUT', `/api/admin/users/${id}/status`, { status: b.dataset.act === 'enable' ? 'active' : 'disabled' });
+      u.status = b.dataset.act === 'enable' ? 'active' : 'disabled';
+      draw();
     } catch (e) { toast(e.message); }
-  });
+  };
+  draw();
 }
 
 async function adminCodes(el) {
@@ -682,6 +721,7 @@ installGate({ pages, api, GET, $, esc, toast, state, app, xbar });
 installStats({ pages, GET, $, esc, state, app, xbar, todayTH });
 installMyclass({ pages, GET, api, $, esc, toast, state, app, xbar, todayTH });
 installStudent({ pages, GET, api, $, esc, toast, state, app, xbar });
+installStaff({ pages, GET, api, $, esc, toast, state, app, todayTH });
 installExport(toast);
 installTemplates();
 

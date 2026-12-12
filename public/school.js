@@ -17,6 +17,9 @@ const P = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   shield: '<path d="M12 3 5 6v5c0 4.6 3 8.3 7 10 4-1.7 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
   door: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21"/><path d="M4 21h16"/><circle cx="14.5" cy="12.5" r="1"/>',
+  swap: '<circle cx="7" cy="7" r="2.6"/><circle cx="17" cy="17" r="2.6"/><path d="M11 6h5a3 3 0 0 1 3 3v3M13 18H8a3 3 0 0 1-3-3v-3"/><path d="m17 10 2 2 2-2M7 14l-2-2-2 2"/>',
+  plane: '<path d="M3 13.5 21 6l-4 14-5-5-3 4v-5.5z"/><path d="m12 15 9-9"/>',
+  plan: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 13v5M9.5 15.5h5"/>',
   star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
 };
@@ -58,6 +61,10 @@ export function install(x) {
       ['#/good', 'heart', 'g-pink', 'ธนาคารความดี', true],
       ['#/myclass?t=hr', 'users', 'g-teal', 'ห้องประจำชั้น', h.homerooms?.length],
       ['#/myclass?t=ov', 'chart', 'g-cyan', 'รายงานของฉัน', true],
+      ['#/subs', 'swap', 'g-orange', 'สอนแทน', true, h.subs_unseen],
+      ['#/leave', 'plane', 'g-sky', 'ไปราชการ / ลา', true],
+      ['#/subs?t=assign', 'plan', 'g-violet', 'จัดครูสอนแทน', h.can_assign],
+      ['#/leave?t=review', 'shield', 'g-sky', 'พิจารณาไปราชการ/ลา', h.can_review, h.leave_todo],
       ['#/gate', 'run', 'g-orange', 'เช็คสาย/กักแถว', has('gate', 'discipline', 'director')],
       ['#/report', 'chart', 'g-indigo', 'สรุปเช็คชื่อ', true],
       ['#/find', 'user', 'g-violet', 'ค้นหานักเรียน', true],
@@ -67,14 +74,17 @@ export function install(x) {
       ['#/account', 'key', 'g-slate', 'บัญชีของฉัน', true],
     ].filter((a) => a[4]);
     const periods = h.today_periods || [];
+    const subsToday = h.subs_today || [];
     const now = nowHM();
     app.innerHTML = `
       <div class="clock"><div class="t" id="clk">${now}</div><div class="d">${esc(thaiDate(h.today))}${h.term ? ` · ภาคเรียน ${h.term.term_no}/${h.term.year_be}` : ''}</div></div>
       <div class="card hello">${avatar(u.display_name, h.profile?.photo_url)}
         <div class="who"><b>สวัสดี ${esc(u.display_name)}</b><span class="muted small">${esc([h.profile?.staff_code, h.profile?.position, h.profile?.subject_group].filter(Boolean).join(' · ') || 'เลือกเมนูที่ต้องการใช้งาน')}</span></div></div>
       ${!h.term ? `<div class="card"><p class="err">ยังไม่มีภาคเรียนปัจจุบัน</p>${has('admin') ? '<a class="btn" href="#/setup">ไปตั้งค่าภาคเรียน</a>' : '<p class="muted">แจ้งผู้ดูแลระบบ</p>'}</div>` : ''}
-      ${h.term && (h.homerooms?.length || periods.length) ? `<div class="section-t">งานวันนี้</div><div class="today">
+      ${h.subs_unseen ? `<a class="card sub-alert" href="#/subs?t=mine">${icon('swap')}<span><b>ท่านได้รับมอบหมายสอนแทน ${h.subs_unseen} คาบ</b><small>แตะเพื่อดูรายละเอียดและรับทราบ</small></span></a>` : ''}
+      ${h.term && (h.homerooms?.length || periods.length || subsToday.length) ? `<div class="section-t">งานวันนี้</div><div class="today">
         ${(h.homerooms || []).map((r) => `<a href="#/check?c=${r.id}&s=0" class="${r.lineup_taken_at ? 'done' : 'due'}"><b>เข้าแถว ${esc(r.label)}</b><small>${r.lineup_taken_at ? 'เช็คแล้ว ' + esc(thaiTime(r.lineup_taken_at)) : 'ยังไม่เช็ค · ' + r.students + ' คน'}</small></a>`).join('')}
+        ${subsToday.map((p) => `<a href="#/check?c=${p.classroom_id}&s=${p.slot}" class="sub ${p.taken_at ? 'done' : p.starts && p.starts <= now ? 'due' : ''}"><b>สอนแทน คาบ ${p.slot} · ${esc(p.classroom)}</b><small>แทน ${esc(p.owner_name)} ${esc(p.code || '')}<br>${esc(p.starts || '')}–${esc(p.ends || '')} ${p.taken_at ? '✓ เช็คแล้ว' : ''}</small></a>`).join('')}
         ${periods.map((p) => `<a href="#/check?c=${p.classroom_id}&s=${p.slot}" class="${p.taken_at ? 'done' : p.starts && p.starts <= now ? 'due' : ''}"><b>คาบ ${p.slot} · ${esc(p.classroom)}</b><small>${esc(p.code || '')} ${esc(p.name || '')}<br>${esc(p.starts || '')}–${esc(p.ends || '')} ${p.taken_at ? '✓ เช็คแล้ว' : ''}</small></a>`).join('')}
       </div>` : ''}
       <div class="section-t">แอปทั้งหมด</div>

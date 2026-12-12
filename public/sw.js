@@ -1,6 +1,6 @@
 // เก็บหน้าเว็บไว้ใช้ตอนออฟไลน์ (ไม่เก็บ /api)
-const CACHE = 'at26-shell-v0.3.8';
-const SHELL = ['/', '/index.html', '/app.js?v=0.3.8', '/school.js?v=0.3.8', '/check.js?v=0.3.8', '/export.js?v=0.3.8', '/good.js?v=0.3.8', '/gate.js?v=0.3.8', '/stats.js?v=0.3.8', '/myclass.js?v=0.3.8', '/student.js?v=0.3.8', '/style.css?v=0.3.8', '/manifest.webmanifest', '/icon.svg'];
+const CACHE = 'at26-shell-v0.3.9';
+const SHELL = ['/', '/index.html', '/app.js?v=0.3.9', '/school.js?v=0.3.9', '/check.js?v=0.3.9', '/export.js?v=0.3.9', '/good.js?v=0.3.9', '/gate.js?v=0.3.9', '/stats.js?v=0.3.9', '/myclass.js?v=0.3.9', '/student.js?v=0.3.9', '/staff.js?v=0.3.9', '/style.css?v=0.3.9', '/manifest.webmanifest', '/icon.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
