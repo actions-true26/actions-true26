@@ -224,6 +224,7 @@ export async function importStudents(env, request, user) {
   const term = await one(env.DB, 'SELECT id FROM academic_terms WHERE id = ?', term_id);
   need(term, 'ไม่พบภาคเรียน');
   need(Array.isArray(rows) && rows.length && rows.length <= 5000, 'ไม่มีข้อมูล หรือเกิน 5,000 แถว');
+  need(rows.every((r) => r && typeof r === 'object' && !Array.isArray(r)), 'ข้อมูลแถวไม่ถูกต้อง');
 
   const rooms = Object.fromEntries(
     (await all(env.DB, 'SELECT id, label FROM classrooms WHERE term_id = ?', term.id)).map((c) => [c.label.replace(/\s/g, ''), c.id]),
@@ -303,6 +304,7 @@ export async function importStaff(env, request, user) {
   requireRole(user, 'admin');
   const { rows } = await readJson(request);
   need(Array.isArray(rows) && rows.length && rows.length <= 500, 'ไม่มีข้อมูล หรือเกิน 500 คน');
+  need(rows.every((r) => r && typeof r === 'object' && !Array.isArray(r)), 'ข้อมูลแถวไม่ถูกต้อง');
   const term = await currentTerm(env.DB);
   const rooms = term
     ? Object.fromEntries((await all(env.DB, 'SELECT id, label FROM classrooms WHERE term_id = ?', term.id)).map((c) => [c.label.replace(/\s/g, ''), c.id]))

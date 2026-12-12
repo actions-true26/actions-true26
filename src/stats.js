@@ -159,6 +159,12 @@ export async function teachers(env, url, user) {
   const term = await currentTerm(db);
   if (!term) return json({ term: null });
   const [from, to] = range(url, term);
+  const r = await teacherStats(db, term, from, to);
+  return json({ from, to, days: r.days, rows: r.rows.filter((x) => x.sched || x.hrNeed) });
+}
+
+// สถิติการเช็คชื่อของครูทุกคน (ใช้ทั้งหน้าสรุปเช็คชื่อครู และหัวใจครู)
+export async function teacherStats(db, term, from, to) {
   const [staff, days, perW, done, hr, hrDone, hol] = await db.batch([
     db.prepare(`SELECT u.id, u.display_name AS name, sp.staff_code AS code, sp.subject_group AS grp, sp.photo_url AS photo
                   FROM users u JOIN staff_profiles sp ON sp.user_id = u.id WHERE u.kind = 'staff' AND u.status != 'disabled' ORDER BY sp.subject_group, sp.staff_code`),
@@ -191,8 +197,8 @@ export async function teachers(env, url, user) {
     const hrDone = HD.get(s.id) || 0;
     return { ...s, sched: sc, done: dn, leave, subbed, missed: sc - dn - leave - subbed, subFor: e.subFor || 0,
       rooms: H.get(s.id)?.rooms || '', hrNeed, hrDone, hrLeave: Math.min(e.hrLeave || 0, hrNeed - hrDone) };
-  }).filter((r) => r.sched || r.hrNeed);
-  return json({ from, to, days: dayList.length, rows });
+  });
+  return { days: dayList.length, dayList, rows };
 }
 
 // คาบที่ไม่ได้เช็คชื่อแต่ไม่นับว่าขาดสอน (แบบ codeTeachStats.gs ของระบบเดิม)

@@ -150,6 +150,7 @@ export async function importClubs(env, req, user) {
   const term = await termOr400(db);
   const { rows } = await readJson(req);
   need(Array.isArray(rows) && rows.length && rows.length <= 300, 'ไม่มีข้อมูล หรือเกิน 300 แถว');
+  need(rows.every((r) => r && typeof r === 'object' && !Array.isArray(r)), 'ข้อมูลแถวไม่ถูกต้อง');
   const gradeMap = new Map((await all(db, 'SELECT code, label FROM grade_levels')).flatMap((g) => [[g.code.toUpperCase(), g.code], [g.label, g.code]]));
   const errors = [];
   const ok = [];

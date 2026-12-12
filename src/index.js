@@ -13,6 +13,8 @@ import * as score from './score.js';
 import * as rq from './requests.js';
 import * as club from './clubs.js';
 import * as reg from './registrar.js';
+import * as duty from './duty.js';
+import * as waste from './waste.js';
 
 const routes = [
   // สาธารณะ
@@ -82,10 +84,29 @@ const routes = [
   ['GET', '/api/subs/mine', (c) => sf.mine(c.env, c.user)],
   ['POST', '/api/subs/seen', (c) => sf.seen(c.env, c.req, c.user)],
   ['GET', '/api/subs/stats', (c) => sf.stats(c.env, c.url, c.user)],
-  // งานทะเบียน (v0.4.3)
+  // งานทะเบียน (v0.4.4)
   ['GET', '/api/reg/students', (c) => reg.students(c.env, c.url, c.user)],
   ['POST', /^\/api\/reg\/students\/(\d+)\/status$/, (c, m) => reg.setStatus(c.env, c.req, c.user, Number(m[1]))],
   // ชุมนุม (v0.4.2)
+  ['GET', '/api/heart', (c) => duty.summary(c.env, c.url, c.user)],
+  ['GET', '/api/duty/day', (c) => duty.day(c.env, c.url, c.user)],
+  ['POST', '/api/duty/check', (c) => duty.check(c.env, c.req, c.user)],
+  ['GET', '/api/duty/setup', (c) => duty.setup(c.env, c.user)],
+  ['PUT', '/api/duty/types', (c) => duty.putTypes(c.env, c.req, c.user)],
+  ['PUT', '/api/duty/roster', (c) => duty.putRoster(c.env, c.req, c.user)],
+  ['POST', '/api/duty/import', (c) => duty.importRoster(c.env, c.req, c.user)],
+  ['GET', '/api/waste/types', (c) => waste.types(c.env, c.user)],
+  ['PUT', '/api/waste/types', (c) => waste.putTypes(c.env, c.req, c.user)],
+  ['GET', '/api/waste/lookup', (c) => waste.lookup(c.env, c.url, c.user)],
+  ['POST', '/api/waste/deposit', (c) => waste.deposit(c.env, c.req, c.user)],
+  ['POST', /^\/api\/waste\/(\d+)\/void$/, (c, m) => waste.voidDeposit(c.env, c.req, c.user, Number(m[1]))],
+  ['GET', '/api/waste/donations', (c) => waste.donations(c.env, c.url, c.user)],
+  ['POST', '/api/waste/donations', (c) => waste.donate(c.env, c.req, c.user)],
+  ['POST', /^\/api\/waste\/donations\/(\d+)\/void$/, (c, m) => waste.voidDonation(c.env, c.req, c.user, Number(m[1]))],
+  ['GET', '/api/waste/account', (c) => waste.account(c.env, c.url, c.user)],
+  ['GET', '/api/waste/recent', (c) => waste.recent(c.env, c.url, c.user)],
+  ['GET', '/api/waste/report', (c) => waste.report(c.env, c.url, c.user)],
+  ['POST', '/api/waste/import', (c) => waste.importDeposits(c.env, c.req, c.user)],
   ['GET', '/api/clubs', (c) => club.list(c.env, c.url, c.user)],
   ['POST', '/api/clubs', (c) => club.save(c.env, c.req, c.user)],
   ['POST', '/api/clubs/import', (c) => club.importClubs(c.env, c.req, c.user)],

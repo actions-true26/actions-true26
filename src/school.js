@@ -4,6 +4,7 @@ import { all, one, run, audit, currentTerm, getSetting } from './db.js';
 import { hasRole, requireUser, requireRole, createInvite } from './auth.js';
 import { HttpError, json, need, readJson, isDate, todayTH, chunk } from './util.js';
 import { voidWindowOk } from './goodness.js';
+import { myToday } from './duty.js';
 
 const STAFF = (u) => u && u.kind === 'staff';
 const nowHM = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16);
@@ -66,6 +67,7 @@ export async function home(env, user) {
       out.exits_today = hasRole(user, 'gate', 'discipline', 'director', 'deputy')
         ? (await one(db, "SELECT COUNT(*) AS n FROM student_requests WHERE kind = 'exit' AND from_date = ? AND status IN ('approved','out')", today)).n
         : 0;
+      out.duty_today = await myToday(db, term, user, today);
       out.pending_goodness = hasRole(user, 'director', 'goodness_approver')
         ? (await one(db, "SELECT COUNT(*) AS n FROM good_logs WHERE status = 'pending' AND term_id = ?", term.id)).n
         : 0;
@@ -224,6 +226,7 @@ export async function importTimetable(env, request, user) {
   const db = env.DB;
   const { rows, replace, dry_run } = await readJson(request);
   need(Array.isArray(rows) && rows.length && rows.length <= 10000, 'ไม่มีข้อมูล หรือเกิน 10,000 แถว');
+  need(rows.every((r) => r && typeof r === 'object' && !Array.isArray(r)), 'ข้อมูลแถวไม่ถูกต้อง');
   const term = await needTerm(db);
   const rooms = Object.fromEntries((await all(db, 'SELECT id, label FROM classrooms WHERE term_id = ?', term.id)).map((c) => [c.label.replace(/\s/g, ''), c.id]));
   const staff = await all(db, "SELECT u.id, u.email, u.display_name, sp.staff_code FROM users u LEFT JOIN staff_profiles sp ON sp.user_id = u.id WHERE u.kind = 'staff'");
