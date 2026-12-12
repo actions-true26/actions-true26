@@ -47,8 +47,8 @@ export async function seed(worker, env) {
   // ครู 36 คน + ผู้บริหาร + เจ้าหน้าที่ประตู
   const staff = [
     { display_name: 'นายวิทยา ตัวอย่างดี', email: 'd901@demo.local', staff_code: 'D901', position: 'ผู้อำนวยการ', roles: ['director', 'teacher'] },
-    { display_name: 'นางสาวกานดา รองดี', email: 'd902@demo.local', staff_code: 'D902', position: 'รองผู้อำนวยการ', roles: ['director', 'timetable', 'registrar', 'teacher'] },
-    { display_name: 'นายประตู มั่นคง', email: 'd050@demo.local', staff_code: 'D050', position: 'ครู', subject_group: 'กิจการนักเรียน', roles: ['teacher', 'gate', 'discipline'] },
+    { display_name: 'นางสาวกานดา รองดี', email: 'd902@demo.local', staff_code: 'D902', position: 'รองผู้อำนวยการ', roles: ['director', 'timetable', 'registrar', 'duty', 'waste', 'teacher'] },
+    { display_name: 'นายประตู มั่นคง', email: 'd050@demo.local', staff_code: 'D050', position: 'ครู', subject_group: 'กิจการนักเรียน', roles: ['teacher', 'gate', 'discipline', 'waste'] },
   ];
   let k = 1;
   for (let lv = 1; lv <= 6; lv++) for (let rm = 1; rm <= 3; rm++) for (let j = 0; j < 2; j++) {
@@ -163,6 +163,46 @@ export async function seed(worker, env) {
       for (const s2 of ms) db.raw.prepare('INSERT INTO club_marks (session_id, student_id, code) VALUES (?, ?, ?)').run(sid, s2, rnd() < 0.88 ? 1 : rnd() < 0.5 ? 2 : 3);
     }
     db.raw.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('club_reg', ?)").run(JSON.stringify({ term_id: t.id, open: true, until: null }));
+    // เวรครู: เวรละ 2–3 คนต่อวัน + ลงเวรย้อนหลัง (ส่วนใหญ่มา)
+    const dts = db.raw.prepare('SELECT id FROM duty_types ORDER BY sort_order').all().map((r) => r.id);
+    const ros = [];
+    let k = 0;
+    for (const dt of dts) for (let w = 1; w <= 5; w++) {
+      const n = dt === dts[1] ? 3 : 2;
+      for (let j = 0; j < n; j++) { const u = tchs[(k++ * 7) % tchs.length]; ros.push([dt, w, u]); db.raw.prepare('INSERT OR IGNORE INTO duty_roster (term_id, duty_id, weekday, user_id) VALUES (?, ?, ?, ?)').run(t.id, dt, w, u); }
+    }
+    db.raw.prepare('INSERT OR IGNORE INTO duty_roster (term_id, duty_id, weekday, user_id) VALUES (?, ?, ?, ?)').run(t.id, dts[0], ((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1, d026);
+    const days = db.raw.prepare('SELECT DISTINCT on_date AS d FROM attendance_sessions WHERE slot = 0 AND on_date < ?').all(today).map((r) => r.d);
+    for (const d of days) {
+      const w = ((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1;
+      for (const [dt, rw, u] of ros) if (rw === w) {
+        const x = rnd();
+        if (x < 0.1) continue;
+        db.raw.prepare('INSERT OR IGNORE INTO duty_checks (on_date, duty_id, user_id, status, at_time) VALUES (?, ?, ?, ?, ?)').run(d, dt, u, x < 0.85 ? 'done' : x < 0.93 ? 'leave' : 'absent', x < 0.85 ? '07:' + String(Math.floor(rnd() * 50) + 5).padStart(2, '0') : null);
+      }
+    }
+    // ธนาคารขยะ: นักเรียนบางส่วนนำขยะมาฝากทุกวันศุกร์ (แลกคะแนนความดี) + ส่งมอบให้ผู้เก็บขยะเดือนละครั้ง
+    const wts = db.raw.prepare('SELECT * FROM waste_types ORDER BY sort_order').all();
+    const keeper = db.raw.prepare("SELECT user_id FROM staff_profiles WHERE staff_code = 'D050'").get().user_id;
+    const fri = days.filter((d) => new Date(d + 'T00:00:00Z').getUTCDay() === 5);
+    const savers = studs.filter((st, i) => st.student_code === '20534' || i % 9 === 0);
+    let bn = 0;
+    for (const d of fri) for (const st of savers) {
+      if (rnd() < 0.35) continue;
+      const lines = wts.filter(() => rnd() < 0.45).map((w) => ({ w, q: Math.round((0.2 + rnd() * (w.points > 2 ? 0.6 : 3)) * 10) / 10 }));
+      if (!lines.length) continue;
+      const pts = Math.min(50, Math.round(lines.reduce((a, l) => a + l.q * l.w.points, 0)));
+      const gid = pts ? db.raw.prepare("INSERT INTO good_logs (term_id, student_id, label, points, note, on_date, status, given_by, source) VALUES (?, ?, ?, ?, ?, ?, 'ok', ?, 'waste')")
+        .run(t.id, st.id, `ฝากธนาคารขยะ (${lines.map((l) => l.w.name).join(', ')})`.slice(0, 120), pts, lines.map((l) => `${l.w.name} ${l.q} ${l.w.unit}`).join(', '), d, keeper).lastInsertRowid : null;
+      const batch = 'seed' + ++bn;
+      lines.forEach((l, i) => db.raw.prepare("INSERT INTO waste_deposits (term_id, student_id, type_id, type_name, unit, qty, points, good_log_id, batch, on_date, by_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(t.id, st.id, l.w.id, l.w.name, l.w.unit, l.q, i ? 0 : pts, gid, batch, d, keeper));
+    }
+    if (fri.length > 1) {
+      const on = fri[Math.floor(fri.length / 2)];
+      const got = db.raw.prepare("SELECT type_id, type_name, unit, SUM(qty) q FROM waste_deposits WHERE on_date <= ? GROUP BY type_id").all(on);
+      for (const g of got) db.raw.prepare("INSERT INTO waste_donations (on_date, recipient, type_id, type_name, unit, qty, batch, by_user) VALUES (?, 'ลุงสมชาย (ซาเล้ง)', ?, ?, ?, ?, 'seed-don1', ?)").run(on, g.type_id, g.type_name, g.unit, Math.round(g.q * 10) / 10, keeper);
+    }
     db.raw.exec('COMMIT');
   }
   await call('POST', '/api/setup/step', { step: 'done' });

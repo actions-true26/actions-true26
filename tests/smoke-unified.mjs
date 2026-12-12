@@ -411,5 +411,72 @@ assert.equal(r.data.diff.missing_n, 0); assert.equal(r.data.diff.rooms, 1);
 ok(await call('POST', '/api/admin/import/students', { term_id: termId, rows: [{ student_code: '40601', first_name: 'นนท์', last_name: 'มีสุข', class: 'ม.2/2' }] }, admin));
 assert.equal(DB.raw.prepare("SELECT e.number FROM enrollments e JOIN students s ON s.id = e.student_id WHERE s.student_code = '40601'").get().number, 1, 'คงเลขที่เดิม');
 
+// ---------- v0.4.4 หัวใจครู ----------
+const { heartScore } = await import(pathToFileURL(`${ROOT}/src/duty.js`).href);
+assert.deepEqual(heartScore({ period: 100, hr: null, duty: 50 }), { score: 78.6, hearts: 4 }, 'ถ่วงน้ำหนักเฉพาะด้านที่มีงาน');
+assert.deepEqual(heartScore({ period: null, hr: null, duty: null }), { score: null, hearts: null });
+r = await call('GET', '/api/heart', null, teacher); ok(r); assert.ok(r.data.me, 'ครูเห็นหัวใจของตนเอง'); assert.equal(r.data.can_manage, false);
+r = await call('GET', '/api/heart?all=1', null, teacher); assert.equal(r.status, 403, 'ครูทั่วไปดูสรุปทุกคนไม่ได้');
+r = await call('GET', '/api/duty/setup', null, admin); ok(r); const dType = r.data.types[0];
+assert.equal((await call('PUT', '/api/duty/roster', { duty_id: dType.id, weekday: wd, user_ids: [uid('D026')] }, teacher)).status, 403, 'ครูจัดเวรไม่ได้');
+ok(await call('PUT', '/api/duty/roster', { duty_id: dType.id, weekday: wd, user_ids: [uid('D026'), uid('D050')] }, admin));
+r = await call('GET', '/api/duty/day', null, teacher); ok(r); assert.equal(r.data.rows.length, 2);
+r = await call('GET', '/api/home', null, teacher); assert.equal(r.data.duty_today.length, 1, 'หน้าแรกแสดงเวรวันนี้');
+assert.equal((await call('POST', '/api/duty/check', { duty_id: dType.id, status: 'absent' }, teacher)).status, 403, 'ครูลงได้แค่มาปฏิบัติ');
+assert.equal((await call('POST', '/api/duty/check', { duty_id: dType.id, status: 'done', user_id: uid('D050') }, teacher)).status, 403, 'ลงแทนคนอื่นไม่ได้');
+assert.equal((await call('POST', '/api/duty/check', { duty_id: dType.id, status: 'done', date: addDays(today, -1) }, teacher)).status, 403, 'ลงย้อนหลังเองไม่ได้');
+ok(await call('POST', '/api/duty/check', { duty_id: dType.id, status: 'done' }, teacher));
+assert.equal((await call('POST', '/api/duty/check', { duty_id: dType.id + 99, status: 'done' }, teacher)).status, 400, 'ไม่มีเวรนี้');
+ok(await call('POST', '/api/duty/check', { duty_id: dType.id, status: 'swap', user_id: uid('D050'), note: 'แลกกับครู D901' }, admin));
+r = await call('GET', '/api/duty/day', null, director); const dd = Object.fromEntries(r.data.rows.map((x) => [x.code, x]));
+assert.equal(dd.D026.status, 'done'); assert.ok(dd.D026.at_time); assert.equal(dd.D050.status, 'swap'); assert.equal(r.data.can_manage, true);
+ok(await call('POST', '/api/duty/check', { duty_id: dType.id, status: null, user_id: uid('D050') }, admin), 'ล้างสถานะ');
+r = await call('GET', '/api/heart?all=1', null, director); ok(r);
+const hD = r.data.rows.find((x) => x.code === 'D026'); assert.ok(hD && hD.score != null, 'มีคะแนนหัวใจ');
+r = await call('POST', '/api/duty/import', { dry_run: true, rows: [{ teacher: 'ไม่มีคนนี้', duty: 'เวรประตูเช้า', day: 'จันทร์' }, { teacher: 'D026', duty: 'เวรอาคาร 2', day: 'วันศุกร์' }] }, admin); ok(r);
+assert.equal(r.data.ok, false); assert.equal(r.data.error_count, 1);
+r = await call('POST', '/api/duty/import', { rows: [{ teacher: 'd026', duty: 'เวรอาคาร 2', day: 'วันศุกร์' }, { teacher: 'gate@s.th', duty: 'เวรอาคาร 2', day: '5' }] }, admin); ok(r);
+assert.equal(r.data.count, 2); assert.deepEqual(r.data.new_types, ['เวรอาคาร 2']);
+assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM duty_roster').get().n, 4);
+r = await call('PUT', '/api/duty/types', { types: [{ name: 'ก', starts: '25:00' }] }, admin); assert.equal(r.status, 400, 'เวลาไม่ถูกต้อง');
+
+// ---------- v0.4.4 ธนาคารขยะ (ไม่มีเงิน: แลกคะแนนความดี + บริจาคให้ผู้เก็บขยะ) ----------
+r = await call('GET', '/api/waste/types', null, teacher); ok(r); const wt = r.data.types; assert.equal(r.data.can_keep, false);
+assert.ok(!('price' in wt[0]), 'ไม่มีราคา/เงิน');
+const pet = wt[0]; // 2 คะแนน ต่อ กก.
+assert.equal((await call('POST', '/api/waste/deposit', { student_id: s1.id, items: [{ type_id: pet.id, qty: 1 }] }, teacher)).status, 403, 'ครูทั่วไปรับฝากไม่ได้');
+r = await call('GET', '/api/waste/lookup?q=40534', null, admin); ok(r); assert.equal(r.data.rows[0].id, s1.id);
+r = await call('POST', '/api/waste/deposit', { student_id: s1.id, items: [{ type_id: pet.id, qty: 2.5 }, { type_id: wt[1].id, qty: 0.2 }, null], op_id: 'waste-op-0001' }, admin); ok(r);
+assert.equal(r.data.points, 6); assert.equal(r.data.term_points, 6);
+r = await call('POST', '/api/waste/deposit', { student_id: s1.id, items: [{ type_id: pet.id, qty: 2.5 }], op_id: 'waste-op-0001' }, admin); ok(r); assert.equal(r.data.duplicate, true, 'กดซ้ำไม่บันทึกซ้ำ');
+assert.equal(DB.raw.prepare("SELECT SUM(points) p FROM good_logs WHERE source = 'waste' AND status = 'ok'").get().p, 6, 'คะแนนความดีเข้าธนาคารความดี');
+r = await call('POST', '/api/waste/deposit', { student_id: s1.id, items: [{ type_id: pet.id, qty: 900 }, { type_id: wt[2].id, qty: 1 }] }, admin); ok(r); assert.equal(r.data.points, 50, 'คะแนนสูงสุดต่อครั้ง');
+const bigId = DB.raw.prepare('SELECT id FROM waste_deposits ORDER BY id DESC LIMIT 1').get().id;
+ok(await call('POST', `/api/waste/${bigId}/void`, {}, admin)); assert.equal((await call('POST', `/api/waste/${bigId}/void`, {}, admin)).status, 400, 'ยกเลิกซ้ำไม่ได้');
+assert.equal(DB.raw.prepare("SELECT COUNT(*) n FROM waste_deposits WHERE status = 'void'").get().n, 2, 'ยกเลิกทั้งครั้ง');
+assert.equal(DB.raw.prepare("SELECT status FROM good_logs WHERE id = (SELECT good_log_id FROM waste_deposits WHERE id = ?)").get(bigId).status, 'void', 'ยกเลิกคะแนนความดีด้วย');
+assert.equal((await call('POST', '/api/waste/deposit', { student_id: s1.id, items: [{ type_id: pet.id, qty: -1 }] }, admin)).status, 400);
+assert.equal((await call('POST', '/api/waste/deposit', { student_id: s1.id, items: [{ type_id: pet.id, qty: 1 }], date: addDays(today, 1) }, admin)).status, 400, 'วันที่ล่วงหน้าไม่ได้');
+r = await call('GET', `/api/waste/account?student=${s1.id}`, null, parent); ok(r, 'ผู้ปกครองดูสมุดสะสมได้');
+assert.equal(r.data.points_term, 6); assert.equal(r.data.times, 1); assert.equal(r.data.by_type.length, 2);
+assert.equal((await call('GET', `/api/waste/account?student=${s2.id}`, null, student)).status, 403, 'นักเรียนดูของคนอื่นไม่ได้');
+ok(await call('GET', `/api/waste/account?student=${s1.id}`, null, student));
+// บริจาคให้ผู้เก็บขยะ
+assert.equal((await call('POST', '/api/waste/donations', { recipient: 'ลุงชม', items: [{ type_id: pet.id, qty: 1 }] }, teacher)).status, 403);
+assert.equal((await call('POST', '/api/waste/donations', { recipient: '', items: [{ type_id: pet.id, qty: 1 }] }, admin)).status, 400, 'ต้องมีผู้รับ');
+r = await call('POST', '/api/waste/donations', { recipient: 'ลุงชม (ซาเล้ง)', items: [{ type_id: pet.id, qty: 2 }] }, admin); ok(r);
+const pst = r.data.stock.find((x) => x.name === pet.name); assert.equal(pst.received, 2.5); assert.equal(pst.donated, 2); assert.equal(pst.left, 0.5);
+r = await call('GET', '/api/waste/donations', null, director); ok(r); assert.equal(r.data.can_keep, false); const donId = r.data.rows[0].id;
+ok(await call('POST', `/api/waste/donations/${donId}/void`, {}, admin));
+r = await call('GET', '/api/waste/donations', null, admin); assert.equal(r.data.stock.find((x) => x.name === pet.name).left, 2.5);
+assert.equal((await call('GET', '/api/waste/report', null, teacher)).status, 403);
+r = await call('GET', '/api/waste/report', null, director); ok(r); assert.equal(r.data.total.points, 6); assert.equal(r.data.total.kg, 2.7); assert.equal(r.data.by_room[0].room, 'ม.2/1');
+r = await call('POST', '/api/waste/import', { dry_run: true, rows: [{ code: '99999', type: pet.name, qty: '1' }, { code: '40535', type: 'ไม่มีประเภทนี้', qty: '1' }, { code: '40535', type: pet.name, qty: '0' }] }, admin); ok(r);
+assert.equal(r.data.error_count, 3, JSON.stringify(r.data.errors));
+r = await call('POST', '/api/waste/import', { rows: [{ code: '40535', type: pet.name, qty: '1.5' }, { code: '40535', type: wt[2].name, qty: '2', date: today }] }, admin); ok(r);
+assert.equal(r.data.deposits, 1); assert.equal(r.data.points, 5);
+r = await call('PUT', '/api/waste/types', { types: [...wt.map((t) => ({ ...t })), { name: 'ถุงพลาสติก', unit: 'กก.', points: 0.5 }] }, admin); ok(r);
+assert.equal((await call('PUT', '/api/waste/types', { types: [{ name: 'x', points: -1 }] }, admin)).status, 400);
+
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
