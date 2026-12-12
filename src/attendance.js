@@ -3,6 +3,7 @@ import { all, one, run, audit, currentTerm } from './db.js';
 import { hasRole, requireUser } from './auth.js';
 import { HttpError, json, need, readJson, isDate, todayTH, chunk } from './util.js';
 import { listClassrooms } from './admin.js';
+import { markDoneStmt } from './staffing.js';
 
 async function isHomeroomTeacher(db, userId, classroomId) {
   return !!(await one(db, 'SELECT 1 FROM classroom_teachers WHERE classroom_id = ? AND user_id = ?', classroomId, userId));
@@ -172,6 +173,8 @@ export async function submitOps(env, request, user) {
     results.set(op.op_id, { op_id: op.op_id, status: 'ok' });
   }
   // บันทึกการแก้ 1 แถวต่อ 1 รอบเช็ก (ไม่บันทึกทีละคน)
+  // คาบที่ได้รับมอบหมายสอนแทน และเช็คชื่อแล้ว → สอนแล้ว
+  for (const op of keys) if (op.slot > 0 && touched.has(sessions.get(`${op.classroom_id}|${op.date}|${op.slot}`))) stmts.push(markDoneStmt(db, user.id, op.classroom_id, op.date, op.slot));
   for (const [sid, n] of touched) {
     stmts.push(db.prepare("UPDATE attendance_sessions SET taken_by = ?, taken_at = datetime('now') WHERE id = ?").bind(user.id, sid));
     stmts.push(db.prepare('INSERT INTO audit_log (user_id, action, entity, entity_id, after) VALUES (?, ?, ?, ?, ?)').bind(user.id, 'attendance.mark', 'attendance_sessions', String(sid), JSON.stringify({ count: n })));
@@ -207,7 +210,17 @@ export async function myWeek(env, url, user) {
     ? await all(db, `SELECT classroom_id, on_date, slot FROM attendance_sessions WHERE on_date BETWEEN ? AND ? AND classroom_id IN (${rooms.map(() => '?').join(',')})`, days[0], days[4], ...rooms)
     : [];
   const holidays = await all(db, 'SELECT on_date, label FROM holidays WHERE term_id = ? AND on_date BETWEEN ? AND ?', term.id, days[0], days[4]);
-  return json({ term, today: todayTH(), days, slots, lineup, entries: tt, taken: taken.map((t) => `${t.classroom_id}|${t.on_date}|${t.slot}`), holidays });
+  // สอนแทน: คาบที่ได้รับมอบหมาย (แสดงในตารางสอนของครูผู้สอนแทน) และคาบของฉันที่มีคนสอนแทน
+  const subs = await all(db, `SELECT s.id, s.on_date, s.slot, s.classroom_id, c.label, sb.code AS subject_code, s.status, s.sub_id, s.owner_id,
+      uo.display_name AS owner_name, us.display_name AS sub_name
+      FROM substitutions s JOIN classrooms c ON c.id = s.classroom_id LEFT JOIN subjects sb ON sb.id = s.subject_id
+      JOIN users uo ON uo.id = s.owner_id JOIN users us ON us.id = s.sub_id
+     WHERE s.on_date BETWEEN ? AND ? AND s.status != 'cancelled' AND (s.sub_id = ? OR s.owner_id = ?)`, days[0], days[4], user.id, user.id);
+  if (subs.length) {
+    const sr = [...new Set(subs.map((x) => x.classroom_id))].filter((id) => !rooms.includes(id));
+    if (sr.length) taken.push(...(await all(db, `SELECT classroom_id, on_date, slot FROM attendance_sessions WHERE on_date BETWEEN ? AND ? AND classroom_id IN (${sr.map(() => '?').join(',')})`, days[0], days[4], ...sr)));
+  }
+  return json({ term, today: todayTH(), days, slots, lineup, entries: tt, subs, taken: taken.map((t) => `${t.classroom_id}|${t.on_date}|${t.slot}`), holidays });
 }
 
 // สรุปรายวันของโรงเรียน (เข้าแถว หรือคาบที่เลือก)

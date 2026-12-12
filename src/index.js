@@ -8,6 +8,7 @@ import * as auth from './auth.js';
 import * as admin from './admin.js';
 import * as att from './attendance.js';
 import * as sc from './school.js';
+import * as sf from './staffing.js';
 
 const routes = [
   // สาธารณะ
@@ -63,6 +64,20 @@ const routes = [
   ['GET', '/api/stats/teachers', (c) => st.teachers(c.env, c.url, c.user)],
   ['GET', '/api/stats/ms', (c) => st.msReport(c.env, c.url, c.user)],
   ['GET', '/api/stats/mine', (c) => st.mine(c.env, c.url, c.user)],
+  // ไปราชการ/ลา + สอนแทน (v0.3.9)
+  ['GET', '/api/leaves/mine', (c) => sf.myLeaves(c.env, c.user)],
+  ['POST', '/api/leaves', (c) => sf.submitLeave(c.env, c.req, c.user)],
+  ['PUT', /^\/api\/leaves\/(\d+)$/, (c, m) => sf.updateLeave(c.env, c.req, c.user, Number(m[1]))],
+  ['POST', /^\/api\/leaves\/(\d+)\/cancel$/, (c, m) => sf.cancelLeave(c.env, c.user, Number(m[1]))],
+  ['GET', '/api/leaves/review', (c) => sf.reviewList(c.env, c.url, c.user)],
+  ['POST', /^\/api\/leaves\/(\d+)\/review$/, (c, m) => sf.reviewLeave(c.env, c.req, c.user, Number(m[1]))],
+  ['GET', '/api/subs/setup', (c) => sf.subSetup(c.env, c.url, c.user)],
+  ['POST', '/api/subs', (c) => sf.assign(c.env, c.req, c.user)],
+  ['DELETE', /^\/api\/subs\/(\d+)$/, (c, m) => sf.cancelSub(c.env, c.user, Number(m[1]))],
+  ['GET', '/api/subs/board', (c) => sf.board(c.env, c.url, c.user)],
+  ['GET', '/api/subs/mine', (c) => sf.mine(c.env, c.user)],
+  ['POST', '/api/subs/seen', (c) => sf.seen(c.env, c.req, c.user)],
+  ['GET', '/api/subs/stats', (c) => sf.stats(c.env, c.url, c.user)],
   ['GET', '/api/dashboard', (c) => sc.dashboard(c.env, c.url, c.user)],
   // ผู้ดูแล
   ['POST', '/api/setup/step', (c) => admin.setupStep(c.env, c.req, c.user)],
@@ -76,6 +91,8 @@ const routes = [
   ['POST', '/api/admin/import/staff', (c) => admin.importStaff(c.env, c.req, c.user)],
   ['GET', '/api/admin/users', (c) => admin.listUsers(c.env, c.user)],
   ['POST', /^\/api\/admin\/users\/(\d+)\/invite$/, (c, m) => admin.reinvite(c.env, c.req, c.user, Number(m[1]))],
+  ['PUT', /^\/api\/admin\/users\/(\d+)\/roles$/, (c, m) => admin.setUserRoles(c.env, c.req, c.user, Number(m[1]))],
+  ['GET', '/api/admin/roles', (c) => admin.listRoles(c.env, c.user)],
   ['PUT', /^\/api\/admin\/users\/(\d+)\/status$/, (c, m) => admin.setUserStatus(c.env, c.req, c.user, Number(m[1]))],
   ['GET', '/api/admin/attendance-codes', (c) => admin.listAttendanceCodes(c.env, c.user)],
   ['PUT', '/api/admin/attendance-codes', (c) => admin.putAttendanceCodes(c.env, c.req, c.user)],

@@ -1,4 +1,5 @@
 // ระบบรวม: หน้าแรกตามบทบาท ตารางสอน ธนาคารความดี เช็คสาย/กักแถว ข้อมูลนักเรียน ภาพรวมผู้บริหาร
+import { homeInfo } from './staffing.js';
 import { all, one, run, audit, currentTerm, getSetting } from './db.js';
 import { hasRole, requireUser, requireRole, createInvite } from './auth.js';
 import { HttpError, json, need, readJson, isDate, todayTH, chunk } from './util.js';
@@ -58,6 +59,7 @@ export async function home(env, user) {
           WHERE t.term_id = ? AND t.teacher_id = ? AND t.weekday = ? ORDER BY t.slot`,
         today, term.id, user.id, out.weekday,
       );
+      Object.assign(out, await homeInfo(db, user));
       out.pending_goodness = hasRole(user, 'director', 'goodness_approver')
         ? (await one(db, "SELECT COUNT(*) AS n FROM good_logs WHERE status = 'pending' AND term_id = ?", term.id)).n
         : 0;

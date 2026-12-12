@@ -273,8 +273,9 @@ export async function listUsers(env, user) {
     env.DB,
     `SELECT u.id, u.display_name, u.email, u.status,
             (SELECT group_concat(role_key) FROM user_roles r WHERE r.user_id = u.id) AS roles,
-            (SELECT group_concat(provider) FROM auth_identities a WHERE a.user_id = u.id) AS logins
-       FROM users u WHERE u.kind = 'staff' ORDER BY u.display_name`,
+            (SELECT group_concat(provider) FROM auth_identities a WHERE a.user_id = u.id) AS logins,
+            p.staff_code, COALESCE(p.subject_group, '') AS subject_group, p.position
+       FROM users u LEFT JOIN staff_profiles p ON p.user_id = u.id WHERE u.kind = 'staff' ORDER BY p.subject_group, u.display_name`,
   );
   return json(users.map((u) => ({ ...u, roles: u.roles ? u.roles.split(',') : [], logins: u.logins ? u.logins.split(',') : [] })));
 }
@@ -343,6 +344,32 @@ export async function setUserStatus(env, request, user, id) {
   await run(env.DB, 'UPDATE users SET status = ? WHERE id = ?', status, id);
   if (status === 'disabled') await run(env.DB, 'DELETE FROM sessions WHERE user_id = ?', id);
   await audit(env.DB, user.id, 'user.status', 'users', id, undefined, { status });
+  return json({ ok: true });
+}
+
+// ตั้งค่าบทบาท (แบบเมนู "ตั้งค่าบทบาท" ของระบบเดิม) + กลุ่มสาระของครู
+export async function listRoles(env, user) {
+  requireRole(user, 'admin');
+  return json(await all(env.DB, 'SELECT key, label FROM roles ORDER BY rowid'));
+}
+
+export async function setUserRoles(env, request, user, id) {
+  requireRole(user, 'admin');
+  const { roles, subject_group } = await readJson(request);
+  need(Array.isArray(roles), 'ข้อมูลไม่ถูกต้อง');
+  const u = await one(env.DB, "SELECT id FROM users WHERE id = ? AND kind = 'staff'", id);
+  need(u, 'ไม่พบผู้ใช้', 404);
+  const valid = new Set((await all(env.DB, 'SELECT key FROM roles')).map((r) => r.key));
+  const want = [...new Set(roles.filter((k) => valid.has(k)))];
+  if (Number(id) === user.id) need(want.includes('admin'), 'ถอดสิทธิ์ผู้ดูแลระบบของตัวเองไม่ได้');
+  const before = (await all(env.DB, 'SELECT role_key FROM user_roles WHERE user_id = ?', id)).map((r) => r.role_key);
+  const stmts = [env.DB.prepare('DELETE FROM user_roles WHERE user_id = ?').bind(id), ...want.map((k) => env.DB.prepare('INSERT INTO user_roles (user_id, role_key) VALUES (?, ?)').bind(id, k))];
+  if (subject_group !== undefined) {
+    const g = String(subject_group || '').trim().slice(0, 80) || null;
+    stmts.push(env.DB.prepare('INSERT INTO staff_profiles (user_id, subject_group) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET subject_group = excluded.subject_group').bind(id, g));
+  }
+  await env.DB.batch(stmts);
+  await audit(env.DB, user.id, 'user.roles', 'users', id, before, { roles: want, subject_group });
   return json({ ok: true });
 }
 
