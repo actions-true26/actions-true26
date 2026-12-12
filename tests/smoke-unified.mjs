@@ -276,5 +276,53 @@ const ps = r.data.subjects.find((x) => x.code === 'พ22102'); assert.ok(ps.fina
 r = await call('GET', `/api/scores/student?student=${s1.id}`, null, gate); ok(r, 'ครูดูได้');
 ok(await call('POST', '/api/scores/status', { sub: crs.sub, cid: crs.cid, action: 'reopen' }, admin));
 
+// แจ้งเตือนจากการส่ง/อนุมัติคะแนน
+r = await call('GET', '/api/noti', null, teacher); ok(r); assert.ok(r.data.items.some((x) => x.kind === 'score'), 'ครูได้รับแจ้งเมื่องานวัดผลอนุมัติ/คืน');
+// คำร้องนักเรียน: ผู้ปกครองยื่นลาป่วย → ครูประจำชั้นได้แจ้งเตือน → อนุมัติ → หน้าเช็คชื่อเติม "ลาป่วย"
+const d1 = addDays(today, 1);
+r = await call('POST', '/api/requests', { student_id: s2.id, kind: 'sick', reason: 'ไข้', from_date: d1 }, student); assert.equal(r.status, 403, 'นักเรียนยื่นให้คนอื่นไม่ได้');
+r = await call('POST', '/api/requests', { student_id: s1.id, kind: 'sick', reason: '', from_date: d1 }, parent); assert.equal(r.status, 400, 'ต้องมีเหตุผล');
+r = await call('POST', '/api/requests', { student_id: s1.id, kind: 'sick', reason: 'มีไข้ ไปหาหมอ', from_date: d1, to_date: addDays(d1, 1) }, parent); ok(r); assert.equal(r.data.status, 'pending');
+const rid = r.data.id;
+r = await call('POST', '/api/requests', { student_id: s1.id, kind: 'sick', reason: 'ซ้ำ', from_date: addDays(d1, 1) }, parent); assert.equal(r.status, 400, 'ทับช่วงเดิม');
+r = await call('GET', '/api/noti/count', null, teacher); ok(r); const before = r.data.unread; assert.ok(before >= 1);
+r = await call('GET', '/api/home', null, teacher); assert.equal(r.data.req_todo, 1);
+r = await call('GET', '/api/requests?scope=hr', null, teacher); ok(r); assert.deepEqual(r.data.items.find((x) => x.id === rid).acts, ['approve', 'reject']);
+r = await call('GET', '/api/requests?scope=hr', null, parent); assert.equal(r.status, 403);
+r = await call('POST', `/api/requests/${rid}/act`, { action: 'approve' }, gate); assert.equal(r.status, 409, 'ครูที่ไม่ใช่ประจำชั้นอนุมัติไม่ได้');
+r = await call('POST', `/api/requests/${rid}/act`, { action: 'reject' }, teacher); assert.equal(r.status, 400, 'ไม่อนุมัติต้องมีเหตุผล');
+ok(await call('POST', `/api/requests/${rid}/act`, { action: 'approve' }, teacher));
+r = await call('POST', `/api/requests/${rid}/act`, { action: 'approve' }, teacher); assert.equal(r.status, 409, 'อนุมัติซ้ำไม่ได้');
+r = await call('GET', `/api/attendance/sheet?classroom_id=${c1.id}&date=${d1}&slot=0`, null, teacher); ok(r);
+assert.equal(r.data.leaves[s1.id].code, 5); assert.ok(!r.data.leaves[s2.id]);
+r = await call('GET', `/api/attendance/sheet?classroom_id=${c1.id}&date=${addDays(d1, 2)}&slot=0`, null, teacher); assert.ok(!r.data.leaves[s1.id], 'นอกช่วงวัน');
+r = await call('GET', '/api/noti', null, parent); ok(r); assert.ok(r.data.unread >= 1); assert.match(r.data.items[0].title, /อนุมัติลาป่วย/);
+r = await call('GET', '/api/noti', null, student); ok(r); assert.ok(r.data.items.some((x) => /อนุมัติลาป่วย/.test(x.title)), 'นักเรียนได้รับแจ้งด้วย');
+ok(await call('POST', '/api/noti/read', { all: true }, parent));
+r = await call('GET', '/api/noti/count', null, parent); assert.equal(r.data.unread, 0);
+r = await call('POST', '/api/noti/read', { ids: [] }, parent); assert.equal(r.status, 400);
+// ขอออกนอกโรงเรียน: นักเรียนยื่นเอง → ครูอนุมัติ → ประตูกดออก/กลับ → ผู้ปกครองได้แจ้ง
+r = await call('POST', '/api/requests', { student_id: s1.id, kind: 'exit', reason: 'ไปทำฟัน', from_date: today, exit_time: '10:00', return_time: '09:00' }, student); assert.equal(r.status, 400, 'เวลากลับก่อนออก');
+r = await call('POST', '/api/requests', { student_id: s1.id, kind: 'exit', reason: 'ไปทำฟัน', from_date: today, exit_time: '10:00', return_time: '13:00', pickup: 'แม่' }, student); ok(r);
+const xid = r.data.id;
+r = await call('GET', '/api/requests?scope=gate', null, gate); ok(r); assert.deepEqual(r.data.items.find((x) => x.id === xid).acts, [], 'ยังไม่อนุมัติ ประตูยังให้ออกไม่ได้');
+r = await call('GET', '/api/requests?scope=gate', null, teacher); assert.equal(r.status, 403);
+ok(await call('POST', `/api/requests/${xid}/act`, { action: 'approve' }, teacher));
+r = await call('GET', '/api/home', null, gate); assert.equal(r.data.exits_today, 1);
+ok(await call('POST', `/api/requests/${xid}/act`, { action: 'out' }, gate));
+r = await call('POST', `/api/requests/${xid}/act`, { action: 'cancel' }, student); assert.equal(r.status, 409, 'ออกไปแล้วยกเลิกไม่ได้');
+ok(await call('POST', `/api/requests/${xid}/act`, { action: 'back' }, gate));
+r = await call('GET', '/api/requests?scope=mine', null, parent); ok(r); assert.equal(r.data.items.find((x) => x.id === xid).status, 'back');
+r = await call('GET', '/api/noti', null, parent); assert.ok(r.data.items.some((x) => /ออกจากโรงเรียนแล้ว/.test(x.title)) && r.data.items.some((x) => /กลับเข้าโรงเรียนแล้ว/.test(x.title)));
+// ครูประจำชั้นบันทึกลาแทน = อนุมัติในตัว · ผู้ปกครองยกเลิกคำร้องที่รออยู่ได้
+r = await call('POST', '/api/requests', { student_id: s2.id, kind: 'personal', reason: 'งานบวช', from_date: d1, slots: [1, 2] }, teacher); ok(r); assert.equal(r.data.status, 'approved');
+r = await call('GET', `/api/attendance/sheet?classroom_id=${c1.id}&date=${d1}&slot=1`, null, teacher); assert.equal(r.data.leaves[s2.id].code, 4);
+r = await call('GET', `/api/attendance/sheet?classroom_id=${c1.id}&date=${d1}&slot=3`, null, teacher); assert.ok(!r.data.leaves[s2.id], 'ลาเฉพาะคาบ 1-2');
+r = await call('POST', '/api/requests', { student_id: s1.id, kind: 'personal', reason: 'ธุระ', from_date: addDays(d1, 5) }, parent); ok(r);
+ok(await call('POST', `/api/requests/${r.data.id}/act`, { action: 'cancel' }, parent));
+r = await call('POST', '/api/requests', { student_id: s1.id, kind: 'personal', reason: 'ย้อนหลัง', from_date: addDays(today, -20) }, parent); assert.equal(r.status, 400, 'ย้อนหลังเกิน 7 วัน');
+// แจ้งเตือนครูสอนแทน
+r = await call('GET', '/api/noti', null, gate); assert.ok(r.data.items.some((x) => x.kind === 'sub'), 'ครูสอนแทนได้รับแจ้ง');
+
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
