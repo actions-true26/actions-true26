@@ -230,6 +230,51 @@ r = await call('POST', '/api/subs', { ...subBody, date: mon3, items: [{ slot: 2,
 assert.equal(r.status, 409); assert.ok(r.data.needForce); assert.match(r.data.error, /กลุ่มสาระเดียวกัน/);
 ok(await call('POST', '/api/subs', { ...subBody, date: mon3, items: [{ slot: 2, classroom_id: c1.id, sub_id: uid('D050') }], force: true }, head), 'ยืนยันแล้วจัดได้');
 r = await call('GET', `/api/subs/setup?date=${mon3}`, null, head); assert.deepEqual(r.data.other_group_kinds, ['ไปราชการ', 'ลากิจ']);
+// คะแนนเก็บ / ปพ.5
+r = await call('GET', '/api/scores/courses', null, teacher); ok(r);
+const crs = r.data.courses.find((x) => x.code === 'พ22102'); assert.ok(crs, 'มีรายวิชาจากตารางสอน');
+const cq = `sub=${crs.sub}&cid=${crs.cid}`;
+r = await call('GET', `/api/scores/course?${cq}`, null, gate); assert.equal(r.status, 403, 'ครูที่ไม่ได้สอนดูไม่ได้');
+r = await call('GET', `/api/scores/course?${cq}`, null, teacher); ok(r);
+let C = r.data; assert.equal(C.components.length, 5); assert.equal(C.components.filter((k) => k.enabled).length, 4);
+const K = Object.fromEntries(C.components.map((k) => [k.name, k.id]));
+const S1 = C.students.find((x) => x.id === s1.id); assert.ok(S1); assert.equal(S1.grade, S1.att.of && S1.att.pct < 80 ? 'มส' : '-'); assert.equal(S1.total, null);
+r = await call('GET', `/api/scores/course?${cq}`, null, director); ok(r, 'ผู้บริหารดูได้');
+r = await call('PUT', '/api/scores', { sub: crs.sub, cid: crs.cid, items: [{ k: K['กลางภาค'], s: s1.id, v: 5 }] }, director); assert.equal(r.status, 403, 'ผู้บริหารแก้คะแนนไม่ได้');
+r = await call('PUT', '/api/scores', { sub: crs.sub, cid: crs.cid, items: [{ k: K['กลางภาค'], s: s1.id, v: 25 }] }, teacher); assert.equal(r.status, 400, 'เกินคะแนนเต็ม');
+ok(await call('PUT', '/api/scores', { sub: crs.sub, cid: crs.cid, items: [[K['ก่อนกลางภาค'], 30], [K['กลางภาค'], 18], [K['หลังกลางภาค'], 20], [K['ปลายภาค'], 18]].map(([k, v]) => ({ k, s: s1.id, v })) }, teacher));
+r = await call('GET', `/api/scores/course?${cq}`, null, teacher); let x1 = r.data.students.find((x) => x.id === s1.id);
+assert.equal(x1.total, 86); assert.equal(x1.max, 100); assert.equal(x1.grade, x1.att.of && x1.att.pct < 80 ? 'มส' : '4');
+// ช่องย่อย: ก่อนกลางภาค = (งาน1 + งาน2) × 35 ÷ 20
+const comps = r.data.components.map((k) => ({ ...k }));
+const ncomps = [...comps, { id: 'n1', name: 'งาน 1', max_score: 10, round: 1, enabled: 1, parent_id: K['ก่อนกลางภาค'] }, { id: 'n2', name: 'งาน 2', max_score: 10, round: 1, enabled: 1, parent_id: K['ก่อนกลางภาค'] }];
+ncomps.find((k) => k.id === K['ก่อนกลางภาค']).mul = 35; ncomps.find((k) => k.id === K['ก่อนกลางภาค']).div = 20;
+ok(await call('PUT', '/api/scores/components', { sub: crs.sub, cid: crs.cid, components: ncomps }, teacher));
+r = await call('GET', `/api/scores/course?${cq}`, null, teacher);
+const kid = r.data.components.filter((k) => k.parent_id === K['ก่อนกลางภาค']); assert.equal(kid.length, 2);
+r = await call('PUT', '/api/scores', { sub: crs.sub, cid: crs.cid, items: [{ k: K['ก่อนกลางภาค'], s: s1.id, v: 10 }] }, teacher); assert.equal(r.status, 400, 'ช่องหลักที่มีช่องย่อยกรอกตรงไม่ได้');
+ok(await call('PUT', '/api/scores', { sub: crs.sub, cid: crs.cid, items: kid.map((k) => ({ k: k.id, s: s1.id, v: 8 })) }, teacher));
+r = await call('GET', `/api/scores/course?${cq}`, null, teacher); x1 = r.data.students.find((x) => x.id === s1.id);
+assert.equal(x1.val[K['ก่อนกลางภาค']], 28); assert.equal(x1.total, 84);
+// ลบช่องที่มีคะแนน ต้องยืนยัน
+const less = r.data.components.filter((k) => k.name !== 'ปลายภาค');
+r = await call('PUT', '/api/scores/components', { sub: crs.sub, cid: crs.cid, components: less }, teacher); assert.equal(r.status, 409); assert.ok(r.data.needForce);
+ok(await call('PUT', '/api/scores', { sub: crs.sub, cid: crs.cid, items: [{ k: K['ปลายภาค'], s: s1.id, v: '' }] }, teacher), 'ลบคะแนนช่องเดียว');
+// เกรดพิเศษ + ส่งผล + อนุมัติ
+ok(await call('PUT', '/api/scores/override', { sub: crs.sub, cid: crs.cid, student_id: s1.id, mark: 'มผ' }, teacher));
+r = await call('GET', `/api/scores/course?${cq}`, null, teacher); assert.equal(r.data.students.find((x) => x.id === s1.id).grade, 'มผ');
+ok(await call('PUT', '/api/scores/override', { sub: crs.sub, cid: crs.cid, student_id: s1.id, mark: '' }, teacher));
+r = await call('POST', '/api/scores/status', { sub: crs.sub, cid: crs.cid, action: 'approve' }, admin); assert.equal(r.status, 400, 'ยังไม่ส่ง');
+ok(await call('POST', '/api/scores/status', { sub: crs.sub, cid: crs.cid, action: 'submit' }, teacher));
+r = await call('POST', '/api/scores/status', { sub: crs.sub, cid: crs.cid, action: 'approve' }, teacher); assert.equal(r.status, 403);
+ok(await call('POST', '/api/scores/status', { sub: crs.sub, cid: crs.cid, action: 'approve' }, admin));
+r = await call('PUT', '/api/scores', { sub: crs.sub, cid: crs.cid, items: [{ k: K['ปลายภาค'], s: s1.id, v: 10 }] }, teacher); assert.equal(r.status, 409, 'อนุมัติแล้วแก้ไม่ได้');
+r = await call('GET', '/api/scores/office', null, admin); ok(r); assert.ok(r.data.rows.find((x) => x.sub === crs.sub && x.cid === crs.cid).approved_at);
+r = await call('GET', '/api/scores/office', null, teacher); assert.equal(r.status, 403);
+r = await call('GET', `/api/scores/student?student=${s1.id}`, null, parent); ok(r);
+const ps = r.data.subjects.find((x) => x.code === 'พ22102'); assert.ok(ps.final); assert.ok(ps.result.grade);
+r = await call('GET', `/api/scores/student?student=${s1.id}`, null, gate); ok(r, 'ครูดูได้');
+ok(await call('POST', '/api/scores/status', { sub: crs.sub, cid: crs.cid, action: 'reopen' }, admin));
 
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);
