@@ -10,6 +10,7 @@ import * as att from './attendance.js';
 import * as sc from './school.js';
 import * as sf from './staffing.js';
 import * as score from './score.js';
+import * as rq from './requests.js';
 
 const routes = [
   // สาธารณะ
@@ -79,6 +80,13 @@ const routes = [
   ['GET', '/api/subs/mine', (c) => sf.mine(c.env, c.user)],
   ['POST', '/api/subs/seen', (c) => sf.seen(c.env, c.req, c.user)],
   ['GET', '/api/subs/stats', (c) => sf.stats(c.env, c.url, c.user)],
+  // คำร้องนักเรียน + การแจ้งเตือน (v0.4.1)
+  ['GET', '/api/requests', (c) => rq.list(c.env, c.url, c.user)],
+  ['POST', '/api/requests', (c) => rq.create(c.env, c.req, c.user)],
+  ['POST', /^\/api\/requests\/(\d+)\/act$/, (c, m) => rq.act(c.env, c.req, c.user, Number(m[1]))],
+  ['GET', '/api/noti', (c) => rq.notiList(c.env, c.url, c.user)],
+  ['GET', '/api/noti/count', (c) => rq.notiCount(c.env, c.user)],
+  ['POST', '/api/noti/read', (c) => rq.notiRead(c.env, c.req, c.user)],
   // คะแนนเก็บ / ปพ.5 (v0.4.0)
   ['GET', '/api/scores/courses', (c) => score.courses(c.env, c.url, c.user)],
   ['GET', '/api/scores/course', (c) => score.course(c.env, c.url, c.user)],

@@ -60,6 +60,12 @@ export async function home(env, user) {
         today, term.id, user.id, out.weekday,
       );
       Object.assign(out, await homeInfo(db, user));
+      const hrIds = out.homerooms.map((r) => r.id);
+      out.req_todo = hrIds.length ? (await one(db, `SELECT COUNT(*) AS n FROM student_requests r JOIN enrollments e ON e.student_id = r.student_id AND e.term_id = ?
+          WHERE r.status = 'pending' AND e.classroom_id IN (${hrIds.map(() => '?').join(',')})`, term.id, ...hrIds)).n : 0;
+      out.exits_today = hasRole(user, 'gate', 'discipline', 'director', 'deputy')
+        ? (await one(db, "SELECT COUNT(*) AS n FROM student_requests WHERE kind = 'exit' AND from_date = ? AND status IN ('approved','out')", today)).n
+        : 0;
       out.pending_goodness = hasRole(user, 'director', 'goodness_approver')
         ? (await one(db, "SELECT COUNT(*) AS n FROM good_logs WHERE status = 'pending' AND term_id = ?", term.id)).n
         : 0;

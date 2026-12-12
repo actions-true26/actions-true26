@@ -15,11 +15,15 @@ export const json = (data, status = 200, headers = {}) =>
   });
 
 export async function readJson(request) {
+  let v;
   try {
-    return await request.json();
+    v = await request.json();
   } catch {
     throw new HttpError(400, 'ข้อมูลที่ส่งมาไม่ใช่ JSON');
   }
+  // ทุก API รับเป็นออบเจกต์เท่านั้น (กัน null / ตัวเลข / ข้อความ ทำให้ระบบขัดข้อง)
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new HttpError(400, 'รูปแบบข้อมูลไม่ถูกต้อง');
+  return v;
 }
 
 export function need(cond, message, status = 400) {

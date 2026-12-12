@@ -5,6 +5,7 @@
 import { all, one, run, audit, currentTerm } from './db.js';
 import { requireUser, hasRole } from './auth.js';
 import { HttpError, json, need, readJson } from './util.js';
+import { notify } from './requests.js';
 
 export const DEFAULT_COMPONENTS = [['ก่อนกลางภาค', 35, 1, 1], ['กลางภาค', 20, 1, 1], ['หลังกลางภาค', 25, 2, 1], ['ปฏิบัติ', 10, 2, 0], ['ปลายภาค', 20, 2, 1]];
 export const ATT_OK = [1, 3, 6];
@@ -312,6 +313,13 @@ export async function setStatus(env, req, user) {
   if (action === 'approve') await upsert("UPDATE course_status SET approved_at = datetime('now'), approved_by = ? WHERE subject_id = ? AND classroom_id = ?", user.id);
   if (action === 'reopen') await upsert('UPDATE course_status SET approved_at = NULL, approved_by = NULL, submitted_at = NULL, submitted_by = NULL WHERE subject_id = ? AND classroom_id = ?');
   await audit(db, user.id, 'score.' + action, 'course_status', null, null, { sub, cid });
+  const what = `${c.code || ''} ${c.name || ''} ${c.room || ''}`.trim();
+  if (action === 'submit') {
+    const ac = await all(db, "SELECT user_id FROM user_roles WHERE role_key = 'academic'");
+    await notify(db, ac.map((r) => r.user_id).filter((u) => u !== user.id), { kind: 'score', title: `ส่งผลการเรียน ${what}`, body: `ส่งโดย ${user.display_name}`, link: `#/score?sub=${sub}&cid=${cid}` });
+  } else if (action === 'approve' || action === 'reopen') {
+    await notify(db, c.tids.filter((u) => u !== user.id), { kind: 'score', title: action === 'approve' ? `งานวัดผลอนุมัติผล ${what}` : `งานวัดผลคืนให้แก้ไข ${what}`, link: `#/score?sub=${sub}&cid=${cid}` });
+  }
   return json({ ok: true });
 }
 

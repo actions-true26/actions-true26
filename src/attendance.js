@@ -4,6 +4,7 @@ import { hasRole, requireUser } from './auth.js';
 import { HttpError, json, need, readJson, isDate, todayTH, chunk } from './util.js';
 import { listClassrooms } from './admin.js';
 import { markDoneStmt } from './staffing.js';
+import { leavesFor } from './requests.js';
 
 async function isHomeroomTeacher(db, userId, classroomId) {
   return !!(await one(db, 'SELECT 1 FROM classroom_teachers WHERE classroom_id = ? AND user_id = ?', classroomId, userId));
@@ -97,6 +98,7 @@ export async function sheet(env, url, user) {
     codes,
     students,
     marks,
+    leaves: await leavesFor(env.DB, classroomId, date, slot),
   });
 }
 

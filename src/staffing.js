@@ -5,6 +5,7 @@
 import { all, one, run, audit, currentTerm } from './db.js';
 import { requireUser } from './auth.js';
 import { HttpError, json, need, readJson, isDate, todayTH, addDays } from './util.js';
+import { notify } from './requests.js';
 
 export const LEAVE_KINDS = ['ไปราชการ', 'อบรม/สัมมนา', 'ลาป่วย', 'ลากิจ', 'อื่น ๆ'];
 // ระเบียบโรงเรียน: ครูลากิจ / ไปราชการ ต้องให้ครูต่างกลุ่มสาระสอนแทน
@@ -154,6 +155,8 @@ export async function reviewLeave(env, req, user, id) {
   else if (action === 'endorse') await run(db, "UPDATE staff_leaves SET status = 'endorsed', dep_by = ?, dep_at = datetime('now'), dep_note = ? WHERE id = ?", user.id, n, id);
   else await run(db, "UPDATE staff_leaves SET status = ?, appr_by = ?, appr_at = datetime('now'), review_note = ? WHERE id = ?", action === 'approve' ? 'approved' : 'rejected', user.id, n, id);
   await audit(db, user.id, 'leave.' + action, 'staff_leaves', id, { status: r.status }, { note: n });
+  const lbl = { ack: 'หัวหน้ากลุ่มสาระรับทราบ', endorse: 'รอง ผอ. เห็นชอบ', approve: 'ผอ. อนุมัติ', reject: 'ไม่อนุมัติ' }[action] || action;
+  await notify(db, [r.user_id].filter((u) => u !== user.id), { kind: 'leave', title: `${r.kind}: ${lbl}`, body: `${r.topic} · ${r.from_date}${r.to_date !== r.from_date ? ' ถึง ' + r.to_date : ''}${n ? ' · ' + n : ''}`, link: '#/leave' });
   return json({ ok: true });
 }
 
@@ -250,6 +253,9 @@ export async function assign(env, req, user) {
   await db.batch(rows.map((r) => db.prepare(`INSERT INTO substitutions (term_id, on_date, slot, classroom_id, subject_id, owner_id, sub_id, leave_id, note, assigned_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(term.id, date, r.slot, r.cid, r.subject_id ?? null, ownerId, r.sub_id, leave?.id ?? null, note, user.id)));
   await audit(db, user.id, 'sub.assign', 'substitutions', null, null, { date, owner: ownerId, n: rows.length });
+  const per = new Map();
+  for (const r of rows) per.set(r.sub_id, [...(per.get(r.sub_id) || []), r.slot]);
+  for (const [uid, sl] of per) await notify(db, [uid], { kind: 'sub', title: `ได้รับมอบหมายสอนแทน ${sl.length} คาบ`, body: `วันที่ ${date} คาบ ${sl.sort((a, b) => a - b).join(', ')} แทน ${owner.name || ''}`, link: '#/subs?t=mine' });
   return json({ ok: true, count: rows.length });
 }
 
