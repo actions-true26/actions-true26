@@ -18,7 +18,7 @@
     }
   ],
   "vars": {
-    "APP_VERSION": "0.4.1",
+    "APP_VERSION": "0.4.2",
     "RELEASES_URL": "https://actions.info/releases.json",
     "HUB_URL": "https://actions.info"
   },
