@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4f46e5">
+  <title>เว็บไซต์โรงเรียน</title>
+  <meta name="description" content="ข่าวประชาสัมพันธ์ ภาพกิจกรรม และประกาศของโรงเรียน">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/site/site.css?v=0.4.5">
+</head>
+<body>
+  <header class="s-top">
+    <a href="#/" class="s-brand"><img id="sLogo" src="/icon.svg" alt="" width="40" height="40"><span><b id="sName">โรงเรียน</b><small id="sProv"></small></span></a>
+    <button type="button" class="s-burger" id="sBurger" aria-label="เมนู" aria-expanded="false"><span></span><span></span><span></span></button>
+    <nav class="s-nav" id="sNav">
+      <a href="#/" data-r="home">หน้าแรก</a>
+      <a href="#/news" data-r="news">ข่าวสาร</a>
+      <a href="#/news?kind=activity" data-r="activity">ภาพกิจกรรม</a>
+      <a href="#/news?kind=announce" data-r="announce">ประกาศ</a>
+      <a href="#/about" data-r="about">เกี่ยวกับโรงเรียน</a>
+      <a href="#/staff" data-r="staff" id="sNavStaff" hidden>บุคลากร</a>
+      <a href="#/contact" data-r="contact">ติดต่อ</a>
+      <a href="/" class="s-login">เข้าสู่ระบบ</a>
+    </nav>
+  </header>
+  <div class="s-tick" id="sTick" hidden></div>
+  <main id="s"><p class="s-load">กำลังโหลด…</p></main>
+  <footer class="s-foot" id="sFoot"></footer>
+  <script type="module" src="/site/site.js?v=0.4.5"></script>
+</body>
+</html>
