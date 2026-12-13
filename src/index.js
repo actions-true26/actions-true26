@@ -17,6 +17,7 @@ import * as duty from './duty.js';
 import * as waste from './waste.js';
 import * as site from './site.js';
 import * as chat from './chat.js';
+import * as salary from './salary.js';
 
 const routes = [
   // สาธารณะ
@@ -101,6 +102,16 @@ const routes = [
   ['DELETE', /^\/api\/site\/posts\/(\d+)$/, (c, m) => site.remove(c.env, c.req, c.user, Number(m[1]))],
   ['POST', '/api/site/images', (c) => site.upload(c.env, c.req, c.user)],
   ['PUT', '/api/site/settings', (c) => site.putSite(c.env, c.req, c.user)],
+  // สลิปเงินเดือน (v0.4.7)
+  ['GET', '/api/salary/my', (c) => salary.mine(c.env, c.user)],
+  ['GET', '/api/salary/my/year', (c) => salary.myYear(c.env, c.url, c.user)],
+  ['GET', /^\/api\/salary\/my\/(\d+)$/, (c, m) => salary.mySlip(c.env, c.user, Number(m[1]))],
+  ['GET', '/api/salary/batches', (c) => salary.batches(c.env, c.user)],
+  ['POST', '/api/salary/import', (c) => salary.importBatch(c.env, c.req, c.user)],
+  ['GET', /^\/api\/salary\/batches\/(\d+)$/, (c, m) => salary.batch(c.env, c.user, Number(m[1]))],
+  ['DELETE', /^\/api\/salary\/batches\/(\d+)$/, (c, m) => salary.removeBatch(c.env, c.user, Number(m[1]))],
+  ['POST', /^\/api\/salary\/batches\/(\d+)\/publish$/, (c, m) => salary.publish(c.env, c.req, c.user, Number(m[1]))],
+  ['GET', /^\/api\/salary\/slips\/(\d+)$/, (c, m) => salary.slipAdmin(c.env, c.user, Number(m[1]))],
   // แชท (v0.4.6)
   ['GET', '/api/chat/rooms', (c) => chat.rooms(c.env, c.user)],
   ['GET', '/api/chat/unread', (c) => chat.unread(c.env, c.user)],
