@@ -1,21 +1,22 @@
 // ActionsTrue26 หน้าเว็บ (PWA) — ไม่ต้อง build ใช้ JavaScript ล้วน
-import { install } from './school.js?v=0.4.5';
-import { install as installCheck } from './check.js?v=0.4.5';
-import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.4.5';
-import { install as installGood } from './good.js?v=0.4.5';
-import { install as installGate } from './gate.js?v=0.4.5';
-import { install as installStats } from './stats.js?v=0.4.5';
-import { install as installMyclass } from './myclass.js?v=0.4.5';
-import { install as installStudent } from './student.js?v=0.4.5';
-import { install as installStaff } from './staff.js?v=0.4.5';
-import { install as installScore } from './score.js?v=0.4.5';
-import { install as installReq } from './req.js?v=0.4.5';
-import { install as installClub } from './club.js?v=0.4.5';
-import { parseCSV, readTable, TABLE_ACCEPT } from './xlsx.js?v=0.4.5';
-import { install as installReg, downloadCSV, sgsRows } from './reg.js?v=0.4.5';
-import { install as installHeart } from './heart.js?v=0.4.5';
-import { install as installWaste } from './waste.js?v=0.4.5';
-import { install as installWeb } from './web.js?v=0.4.5';
+import { install } from './school.js?v=0.4.6';
+import { install as installCheck } from './check.js?v=0.4.6';
+import { installExport, installTemplates, templateBox, xbar } from './export.js?v=0.4.6';
+import { install as installGood } from './good.js?v=0.4.6';
+import { install as installGate } from './gate.js?v=0.4.6';
+import { install as installStats } from './stats.js?v=0.4.6';
+import { install as installMyclass } from './myclass.js?v=0.4.6';
+import { install as installStudent } from './student.js?v=0.4.6';
+import { install as installStaff } from './staff.js?v=0.4.6';
+import { install as installScore } from './score.js?v=0.4.6';
+import { install as installReq } from './req.js?v=0.4.6';
+import { install as installClub } from './club.js?v=0.4.6';
+import { parseCSV, readTable, TABLE_ACCEPT } from './xlsx.js?v=0.4.6';
+import { install as installReg, downloadCSV, sgsRows } from './reg.js?v=0.4.6';
+import { install as installHeart } from './heart.js?v=0.4.6';
+import { install as installWaste } from './waste.js?v=0.4.6';
+import { install as installWeb } from './web.js?v=0.4.6';
+import { install as installChat } from './chat.js?v=0.4.6';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -684,7 +685,7 @@ async function boot() {
   return route();
 }
 
-const FAMILY_PAGES = new Set(['', 'home', 'student', 'timetable', 'account', 'score', 'req', 'noti', 'club', 'waste']);
+const FAMILY_PAGES = new Set(['', 'home', 'student', 'timetable', 'account', 'score', 'req', 'noti', 'club', 'waste', 'chat']);
 
 async function route() {
   const [path, qs] = (location.hash.slice(2) || '').split('?');
@@ -716,13 +717,16 @@ async function bellTick(force) {
   if (!state.me || (!force && Date.now() - bellAt < 20000)) return;
   bellAt = Date.now();
   try {
-    const { unread } = await GET('/api/noti/count');
+    const { unread, chat } = await GET('/api/noti/count');
     const el = $('#bellN');
     if (el) { el.hidden = !unread; el.textContent = unread > 99 ? '99+' : unread; }
+    const ce = $('#chatN');
+    if (ce) { ce.hidden = !chat; ce.textContent = chat > 99 ? '99+' : chat; }
     state.unread = unread;
+    state.chatUnread = chat;
   } catch {}
 }
-setInterval(() => { if (document.visibilityState === 'visible') bellTick(); }, 120000);
+setInterval(() => { if (document.visibilityState === 'visible') bellTick(); }, 60000);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && bellTick());
 addEventListener('hashchange', async () => {
   if (location.hash.startsWith('#/setup') || location.hash.startsWith('#/home')) state.status = await GET('/api/setup/status');
@@ -750,6 +754,7 @@ installClub({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, tha
 installHeart({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, xbar, templateBox, readTable, TABLE_ACCEPT, mapRows });
 installWaste({ pages, GET, api, $, esc, toast, state, app, todayTH, thaiDate, thaiTime, xbar, templateBox, readTable, TABLE_ACCEPT, mapRows });
 installWeb({ pages, GET, api, $, esc, toast, state, app, thaiDate });
+installChat({ pages, GET, api, $, esc, toast, state, app, thaiDate, bellTick });
 installExport(toast);
 installTemplates();
 

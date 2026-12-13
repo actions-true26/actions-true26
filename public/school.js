@@ -21,6 +21,7 @@ const P = {
   note: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 12h6M10 16h4"/>',
   door: '<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h8A1.5 1.5 0 0 1 16 4.5V21M3 21h18M12.5 12h.01"/><path d="m19 9 2 2-2 2M16 11h5"/>',
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 21H20"/>',
+  chat: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17A1.5 1.5 0 0 1 4 15.5z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   shield: '<path d="M12 3 5 6v5c0 4.6 3 8.3 7 10 4-1.7 7-5.4 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
   door: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21"/><path d="M4 21h16"/><circle cx="14.5" cy="12.5" r="1"/>',
@@ -73,6 +74,7 @@ export function install(x) {
       ['#/club', 'flag', 'g-lime', 'ชุมนุม', true],
       ['#/heart', 'pulse', 'g-rose', 'หัวใจครู', true, h.duty_today?.filter((d) => !d.status).length],
       ['#/waste', 'recycle', 'g-green', 'ธนาคารขยะ', has('waste', 'director', 'deputy')],
+      ['#/chat', 'chat', 'g-teal', 'แชท', true, h.chat_unread],
       ['#/web', 'globe', 'g-sky', 'เว็บไซต์', has('web')],
       ['#/reg', 'folder', 'g-sky', 'งานทะเบียน', has('registrar', 'academic', 'director')],
       ['#/req?t=hr', 'note', 'g-rose', 'คำร้องนักเรียน', h.homerooms?.length || has('discipline', 'director', 'deputy'), h.req_todo],
@@ -133,7 +135,8 @@ export function install(x) {
             <a class="app" href="#/waste?student=${k.id}"><span class="ic g-green">${icon('recycle')}</span><span class="lb">ธนาคารขยะ</span></a>
           </div>
         </div>`).join('')}
-      <div class="apps"><a class="app" href="#/account"><span class="ic g-slate">${icon('key')}</span><span class="lb">บัญชีของฉัน</span></a></div>`;
+      <div class="apps"><a class="app" href="#/chat"><span class="ic g-teal">${icon('chat')}</span><span class="lb">${guardian ? 'คุยกับครู' : 'แชทกับครู'}</span>${h.chat_unread ? `<span class="badge">${h.chat_unread}</span>` : ''}</a>
+        <a class="app" href="#/account"><span class="ic g-slate">${icon('key')}</span><span class="lb">บัญชีของฉัน</span></a></div>`;
   }
 
   // ---------- ข้อมูลนักเรียนรายคน ----------
