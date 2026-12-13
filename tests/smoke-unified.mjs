@@ -514,5 +514,129 @@ assert.ok(!('email' in r.data.staff[0]) && !('phone' in r.data.staff[0]), 'ไ�
 ok(await call('DELETE', `/api/site/posts/${pid}`, undefined, admin));
 assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM site_images').get().n, 0, 'ลบข่าวแล้วลบรูปด้วย');
 
+// ---------- v0.4.6 แชท ----------
+{
+  const uid = (sql, ...a) => DB.raw.prepare(sql).get(...a).id;
+  const tId = uid("SELECT user_id AS id FROM staff_profiles WHERE staff_code = 'D026'");
+  const dirId = uid("SELECT user_id AS id FROM staff_profiles WHERE staff_code = 'D901'");
+  const gateId = uid("SELECT user_id AS id FROM staff_profiles WHERE staff_code = 'D050'");
+  const s1u = uid("SELECT user_id AS id FROM students WHERE student_code = '40534'");
+  const s2u = uid("SELECT user_id AS id FROM students WHERE student_code = '40535'");
+  const p1 = uid("SELECT g.user_id AS id FROM guardians g JOIN students s ON s.id = g.student_id WHERE s.student_code = '40534'");
+  let x = await call('POST', '/api/auth/login', { login: '40534', password: 'newstudentpw' }); ok(x); const stu = x.cookie;
+  x = await call('POST', '/api/auth/login', { login: '0812345678', password: 'parentpass12' }); ok(x); const par = x.cookie;
+  // ผู้ปกครองอีกครอบครัว (ห้อง ม.2/2)
+  const s3 = DB.raw.prepare("SELECT id FROM students WHERE student_code = '40601'").get().id;
+  x = await call('POST', `/api/students/${s3}/guardian-invite`, null, admin); ok(x);
+  ok(await call('POST', '/api/auth/accept-invite', { token: x.data.invite_url.split('#/invite/')[1], password: 'parent2pass12', phone: '0899999999' }));
+  x = await call('POST', '/api/auth/login', { login: '0899999999', password: 'parent2pass12' }); ok(x); const par2 = x.cookie;
+  const p2 = uid("SELECT g.user_id AS id FROM guardians g WHERE g.student_id = ?", s3);
+
+  // ใครทักใครได้
+  x = await call('GET', '/api/chat/contacts', null, par); ok(x); assert.deepEqual(x.data.groups[0].rows.map((r) => r.id), [tId], 'ผู้ปกครองเห็นเฉพาะครูประจำชั้น');
+  x = await call('GET', '/api/chat/contacts', null, teacher); ok(x);
+  assert.ok(x.data.groups[1].rows.some((r) => r.id === p1) && x.data.groups[1].rows.some((r) => r.id === s1u), 'ครูประจำชั้นเห็นนักเรียน/ผู้ปกครองห้องตัวเอง');
+  assert.ok(!x.data.groups[1].rows.some((r) => r.id === p2), 'ไม่เห็นครอบครัวห้องอื่น');
+  assert.equal((await call('POST', '/api/chat/dm', { user_id: s2u }, stu)).status, 403, 'นักเรียน ↔ นักเรียน ไม่ได้');
+  assert.equal((await call('POST', '/api/chat/dm', { user_id: p2 }, par)).status, 403, 'ผู้ปกครอง ↔ ผู้ปกครอง ไม่ได้');
+  assert.equal((await call('POST', '/api/chat/dm', { user_id: dirId }, par)).status, 403, 'ผู้ปกครองทักได้เฉพาะครูประจำชั้น');
+  assert.equal((await call('POST', '/api/chat/dm', { user_id: tId }, par2)).status, 403, 'ไม่ใช่ครูประจำชั้นของบุตร');
+  assert.equal((await call('POST', '/api/chat/dm', { user_id: s1u }, gate)).status, 403, 'ครูทั่วไปทักนักเรียนห้องอื่นไม่ได้');
+  assert.equal((await call('POST', '/api/chat/dm', { user_id: 999999 }, teacher)).status, 403);
+  x = await call('POST', '/api/chat/dm', { user_id: p2 }, director); ok(x, 'ผู้บริหารทักผู้ปกครองได้');
+  x = await call('POST', '/api/chat/dm', { user_id: tId }, par); ok(x); const dm = x.data.id;
+  x = await call('POST', '/api/chat/dm', { user_id: p1 }, teacher); assert.equal(x.data.id, dm, 'ห้องเดิม ไม่สร้างซ้ำ');
+
+  // ส่ง/อ่าน/กันส่งซ้ำ
+  assert.equal((await call('POST', `/api/chat/rooms/${dm}/messages`, { body: '  ' }, par)).status, 400);
+  assert.equal((await call('POST', `/api/chat/rooms/${dm}/messages`, { body: 'x'.repeat(2001) }, par)).status, 400);
+  x = await call('POST', `/api/chat/rooms/${dm}/messages`, { body: 'สวัสดีค่ะ <img src=x onerror=alert(1)>', cid: 'c1' }, par); ok(x); const m1 = x.data.message.id;
+  x = await call('POST', `/api/chat/rooms/${dm}/messages`, { body: 'สวัสดีค่ะ', cid: 'c1' }, par); assert.equal(x.data.dup, true); assert.equal(x.data.message.id, m1, 'cid กันส่งซ้ำ');
+  assert.equal((await call('GET', `/api/chat/rooms/${dm}/messages`, null, gate)).status, 404, 'คนนอกห้องอ่านไม่ได้');
+  assert.equal((await call('POST', `/api/chat/rooms/${dm}/messages`, { body: 'แทรก' }, gate)).status, 404);
+  x = await call('GET', '/api/noti/count', null, teacher); assert.equal(x.data.chat, 1, 'ครูมีข้อความยังไม่อ่าน 1');
+  x = await call('GET', '/api/home', null, teacher); assert.equal(x.data.chat_unread, 1);
+  x = await call('GET', `/api/chat/rooms/${dm}/messages?full=1`, null, teacher); ok(x);
+  assert.equal(x.data.room.title, DB.raw.prepare('SELECT display_name n FROM users WHERE id = ?').get(p1).n); assert.ok(x.data.room.sub.includes('ผู้ปกครองของ'));
+  assert.equal(x.data.messages.at(-1).body, 'สวัสดีค่ะ <img src=x onerror=alert(1)>', 'เก็บข้อความตามจริง (หน้าเว็บ escape เอง)');
+  ok(await call('POST', `/api/chat/rooms/${dm}/read`, { last_id: m1 + 999 }, teacher));
+  assert.equal(DB.raw.prepare('SELECT last_read_id n FROM chat_members WHERE room_id = ? AND user_id = ?').get(dm, tId).n, m1, 'อ่านได้ไม่เกินข้อความล่าสุด');
+  x = await call('GET', '/api/noti/count', null, teacher); assert.equal(x.data.chat, 0);
+  x = await call('GET', `/api/chat/rooms/${dm}/messages?after=0`, null, par); assert.deepEqual(x.data.reads, [m1], 'ผู้ปกครองเห็นว่าครูอ่านแล้ว');
+  x = await call('POST', `/api/chat/rooms/${dm}/messages`, { body: 'รับทราบครับ' }, teacher); ok(x); const m2 = x.data.message.id;
+  x = await call('GET', `/api/chat/rooms/${dm}/messages?after=${m1}`, null, par); assert.deepEqual(x.data.messages.map((m) => m.id), [m2]);
+  const since = x.data.now;
+  // ลบข้อความ: ของตัวเองได้ ของคนอื่นใน dm ไม่ได้
+  assert.equal((await call('DELETE', `/api/chat/messages/${m2}`, undefined, par)).status, 403);
+  ok(await call('DELETE', `/api/chat/messages/${m2}`, undefined, teacher));
+  x = await call('GET', `/api/chat/rooms/${dm}/messages?after=${m2}&since=${encodeURIComponent(since)}`, null, par); assert.deepEqual(x.data.deleted, [m2], 'เครื่องอื่นรู้ว่าถูกลบ');
+  x = await call('GET', `/api/chat/rooms/${dm}/messages`, null, par); assert.equal(x.data.messages.at(-1).deleted, true); assert.equal(x.data.messages.at(-1).body, '');
+
+  // รูปภาพ
+  const { DEMO_IMAGES } = await import(pathToFileURL(`${ROOT}/tests/site-fixtures.mjs`).href);
+  assert.equal((await call('POST', '/api/chat/files', { room_id: dm, data: 'data:image/svg+xml;base64,PHN2Zz4=' }, par)).status, 400);
+  assert.equal((await call('POST', '/api/chat/files', { room_id: dm, data: `data:image/jpeg;base64,${DEMO_IMAGES[0]}` }, gate)).status, 404);
+  x = await call('POST', '/api/chat/files', { room_id: dm, data: `data:image/jpeg;base64,${DEMO_IMAGES[0]}` }, par); ok(x); const fid = x.data.id;
+  x = await call('POST', `/api/chat/rooms/${dm}/messages`, { file_id: fid }, par); ok(x); const m3 = x.data.message.id;
+  assert.equal((await call('POST', `/api/chat/rooms/${dm}/messages`, { file_id: fid }, par)).status, 400, 'รูปเดิมส่งซ้ำไม่ได้');
+  let fr = await worker.fetch(new Request(`https://s.example/api/chat/files/${fid}`, { headers: { cookie: teacher } }), env, ctx); assert.equal(fr.status, 200); assert.equal(fr.headers.get('content-type'), 'image/jpeg');
+  fr = await worker.fetch(new Request(`https://s.example/api/chat/files/${fid}`, { headers: { cookie: gate } }), env, ctx); assert.equal(fr.status, 404, 'คนนอกห้องดูรูปไม่ได้');
+  fr = await worker.fetch(new Request(`https://s.example/api/chat/files/${fid}`), env, ctx); assert.equal(fr.status, 401);
+
+  // รายงานข้อความ → ผู้บริหารตรวจ → ลบ
+  assert.equal((await call('POST', `/api/chat/messages/${m3}/report`, { reason: 'x' }, par)).status, 400, 'รายงานของตัวเองไม่ได้');
+  ok(await call('POST', `/api/chat/messages/${m3}/report`, { reason: 'รูปไม่เหมาะสม' }, teacher));
+  x = await call('GET', '/api/noti', null, director); assert.ok(x.data.items.some((n) => n.kind === 'chat'), 'แจ้งผู้บริหาร');
+  assert.equal((await call('GET', '/api/chat/reports', null, teacher)).status, 403);
+  x = await call('GET', '/api/chat/reports', null, director); ok(x); assert.equal(x.data.rows.length, 1); assert.ok(x.data.rows[0].context.length >= 2);
+  fr = await worker.fetch(new Request(`https://s.example/api/chat/files/${fid}`, { headers: { cookie: director } }), env, ctx); assert.equal(fr.status, 200, 'ผู้ตรวจดูรูปที่ถูกรายงานได้');
+  ok(await call('POST', `/api/chat/reports/${x.data.rows[0].id}/resolve`, { action: 'removed' }, director));
+  assert.equal(DB.raw.prepare('SELECT deleted_at IS NOT NULL d FROM chat_messages WHERE id = ?').get(m3).d, 1);
+  assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM chat_files WHERE id = ?').get(fid).n, 0, 'ลบรูปด้วย');
+
+  // กลุ่ม (ครูสร้าง)
+  assert.equal((await call('POST', '/api/chat/groups', { title: 'ก', member_ids: [tId] }, par)).status, 403, 'ผู้ปกครองสร้างกลุ่มไม่ได้');
+  assert.equal((await call('POST', '/api/chat/groups', { title: 'ครู+นักเรียนห้องอื่น', member_ids: [s1u] }, gate)).status, 403);
+  x = await call('POST', '/api/chat/groups', { title: 'กลุ่มครู', member_ids: [dirId, gateId] }, teacher); ok(x); const g = x.data.id;
+  x = await call('GET', `/api/chat/rooms/${g}/messages?full=1`, null, gate); ok(x); assert.equal(x.data.room.can_manage, false); assert.equal(x.data.members.length, 3);
+  assert.equal((await call('PUT', `/api/chat/rooms/${g}`, { title: 'แก้' }, gate)).status, 403);
+  ok(await call('PUT', `/api/chat/rooms/${g}`, { title: 'กลุ่มครู ม.2', post_policy: 'staff', remove: [gateId] }, teacher));
+  assert.equal((await call('GET', `/api/chat/rooms/${g}/messages`, null, gate)).status, 404, 'ถูกนำออกแล้ว');
+  ok(await call('PUT', `/api/chat/rooms/${g}`, { muted: true }, director));
+  ok(await call('POST', `/api/chat/rooms/${g}/messages`, { body: 'ประชุมพรุ่งนี้' }, teacher));
+  x = await call('GET', '/api/noti/count', null, director); assert.equal(x.data.chat, 0, 'ห้องที่ปิดเสียงไม่นับ');
+  ok(await call('PUT', `/api/chat/rooms/${g}`, { leave: true }, teacher));
+  assert.equal(DB.raw.prepare("SELECT user_id FROM chat_members WHERE room_id = ? AND role = 'owner'").get(g).user_id, dirId, 'ส่งต่อผู้สร้างกลุ่ม');
+
+  // กลุ่มห้องเรียน (ผู้ปกครอง) ห้องประกาศ
+  x = await call('GET', '/api/chat/class', null, teacher); ok(x); assert.equal(x.data.rows.length, 1);
+  assert.equal((await call('POST', '/api/chat/class', { classroom_id: c2.id, audience: 'parents' }, teacher)).status, 403, 'ไม่ใช่ห้องตัวเอง');
+  x = await call('POST', '/api/chat/class', { classroom_id: c1.id, audience: 'parents' }, teacher); ok(x); const cr = x.data.id;
+  assert.equal(x.data.created, true); assert.equal(x.data.members, 2, 'ครู + ผู้ปกครอง 1 บัญชี (ลูก 2 คน)');
+  assert.equal((await call('POST', `/api/chat/rooms/${cr}/messages`, { body: 'ขอถาม' }, par)).status, 403, 'ห้องประกาศ ผู้ปกครองส่งไม่ได้');
+  ok(await call('POST', `/api/chat/rooms/${cr}/messages`, { body: 'ประกาศ: พรุ่งนี้หยุด' }, teacher));
+  x = await call('GET', `/api/chat/rooms/${cr}/messages?full=1`, null, par); ok(x); assert.equal(x.data.room.can_post, false);
+  assert.ok(x.data.members.every((m) => m.kind === 'staff' || m.id === p1), 'ผู้ปกครองไม่เห็นรายชื่อครอบครัวอื่น');
+  assert.equal((await call('PUT', `/api/chat/rooms/${cr}`, { leave: true }, par)).status, 400);
+  assert.equal((await call('PUT', `/api/chat/rooms/${cr}`, { add: [p2] }, teacher)).status, 403, 'กลุ่มห้องเพิ่มได้เฉพาะครู');
+  ok(await call('PUT', `/api/chat/rooms/${cr}`, { add: [dirId] }, teacher));
+  x = await call('POST', '/api/chat/class', { classroom_id: c1.id, audience: 'parents' }, teacher); ok(x); assert.equal(x.data.created, false); assert.equal(x.data.added, 0); assert.equal(x.data.members, 3, 'ครูที่เพิ่มเองไม่ถูกเอาออก');
+  x = await call('POST', '/api/chat/class', { classroom_id: c1.id, audience: 'students' }, teacher); ok(x); assert.equal(x.data.members, 3, 'ครู + นักเรียน 2');
+  x = await call('GET', '/api/chat/rooms', null, par); ok(x); assert.equal(x.data.rooms.length, 2); assert.equal(x.data.can_group, false);
+  assert.equal(x.data.rooms.find((r) => r.id === cr).unread, 1);
+  // บัญชีถูกปิด → ส่งใน dm ไม่ได้
+  DB.raw.prepare("UPDATE users SET status = 'disabled' WHERE id = ?").run(p1);
+  assert.equal((await call('POST', `/api/chat/rooms/${dm}/messages`, { body: 'ยังอยู่ไหม' }, teacher)).status, 400);
+  DB.raw.prepare("UPDATE users SET status = 'active' WHERE id = ?").run(p1);
+  // ข้อมูลผิดรูปแบบ
+  for (const [m, pth, b] of [['POST', '/api/chat/dm', { user_id: 'x' }], ['POST', '/api/chat/groups', { title: 'a', member_ids: 'x' }], ['POST', `/api/chat/rooms/${dm}/read`, { last_id: -1 }], ['POST', '/api/chat/class', { classroom_id: 'x' }]]) {
+    const y = await call(m, pth, b, teacher); assert.ok(y.status >= 400 && y.status < 500, `${pth} ${y.status}`);
+  }
+  // จำกัดความถี่
+  let last;
+  for (let i = 0; i < 31; i++) last = await call('POST', `/api/chat/rooms/${dm}/messages`, { body: 'ข้อความ ' + i }, teacher);
+  assert.equal(last.status, 429, 'ส่งถี่เกินไป');
+}
+
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);

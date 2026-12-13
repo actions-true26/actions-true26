@@ -230,6 +230,43 @@ export async function seed(worker, env) {
         .run(pid, 'image/jpeg', DEMO_IMAGES[k], Math.floor(DEMO_IMAGES[k].length * 0.75), j, web).lastInsertRowid);
       if (ids.length) db.raw.prepare('UPDATE site_posts SET cover_id = ? WHERE id = ?').run(ids[0], pid);
     });
+
+    // แชทตัวอย่าง: กลุ่มห้องเรียนของ 20534 (ครูประจำชั้น + ผู้ปกครอง) · แชทครูประจำชั้น ↔ ผู้ปกครอง · กลุ่มครู
+    {
+      const term = db.raw.prepare('SELECT id FROM academic_terms WHERE is_current = 1').get();
+      const room = db.raw.prepare('SELECT c.id, c.label FROM enrollments e JOIN classrooms c ON c.id = e.classroom_id WHERE e.student_id = ? AND e.term_id = ?').get(stu.id, term.id);
+      const hrs = db.raw.prepare('SELECT user_id FROM classroom_teachers WHERE classroom_id = ?').all(room.id).map((r) => r.user_id);
+      const sid = (c) => db.raw.prepare('SELECT user_id FROM staff_profiles WHERE staff_code = ?').get(c).user_id;
+      const adminId = db.raw.prepare("SELECT id FROM users WHERE email = 'admin@demo.local'").get().id;
+      const mkRoom = (kind, title, extra = {}) => db.raw.prepare('INSERT INTO chat_rooms (kind, title, dm_key, classroom_id, audience, post_policy, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(kind, title, extra.dm_key || null, extra.classroom_id || null, extra.audience || null, extra.post_policy || 'all', extra.by || null).lastInsertRowid;
+      const mem = (r, u, role = 'member') => db.raw.prepare('INSERT OR IGNORE INTO chat_members (room_id, user_id, role) VALUES (?, ?, ?)').run(r, u, role);
+      const say = (r, u, body, ago) => {
+        const id = db.raw.prepare("INSERT INTO chat_messages (room_id, user_id, body, created_at) VALUES (?, ?, ?, datetime('now', ?))").run(r, u, body, `-${ago} minutes`).lastInsertRowid;
+        db.raw.prepare("UPDATE chat_rooms SET last_msg_id = ?, last_at = datetime('now', ?) WHERE id = ?").run(id, `-${ago} minutes`, r);
+        if (u) db.raw.prepare('UPDATE chat_members SET last_read_id = ? WHERE room_id = ? AND user_id = ?').run(id, r, u);
+        return id;
+      };
+      const hr = hrs[0];
+      const cr = mkRoom('class', `ห้อง ${room.label} · ผู้ปกครอง`, { classroom_id: room.id, audience: 'parents', post_policy: 'staff', by: hr });
+      hrs.forEach((u) => mem(cr, u, u === hr ? 'owner' : 'member'));
+      mem(cr, gid);
+      say(cr, null, `สร้างกลุ่มห้อง ${room.label} · ผู้ปกครอง`, 3000);
+      say(cr, hr, 'เรียนผู้ปกครองทุกท่าน กลุ่มนี้ใช้แจ้งข่าวของห้องเรียน (ข้อมูลตัวอย่าง)', 2990);
+      say(cr, hr, 'วันศุกร์นี้นักเรียนแต่งกายชุดลูกเสือ-เนตรนารี และนำสมุดพกมาด้วยครับ', 200);
+      const dm = mkRoom('dm', null, { dm_key: [hr, gid].sort((a, b) => a - b).join(':'), by: gid });
+      mem(dm, hr); mem(dm, gid);
+      say(dm, gid, 'สวัสดีค่ะคุณครู วันนี้ลูกมีไข้ ขอลาป่วย 1 วันนะคะ', 400);
+      say(dm, hr, 'รับทราบครับ ขอให้หายไว ๆ นะครับ ยื่นใบลาในแอปได้เลยครับ', 390);
+      say(dm, gid, 'ขอบคุณค่ะ', 60);
+      const d026 = sid('D026'), d902 = sid('D902'), d901 = sid('D901');
+      const g = mkRoom('group', 'ครูประจำชั้น ม.5 (ตัวอย่าง)', { by: d026 });
+      [[d026, 'owner'], [d902], [d901], [adminId]].forEach(([u, r]) => mem(g, u, r || 'member'));
+      say(g, null, 'สร้างกลุ่ม "ครูประจำชั้น ม.5 (ตัวอย่าง)"', 1500);
+      say(g, d026, 'แจ้งประชุมครูประจำชั้น ม.5 วันพุธ 15.30 น. ห้องประชุม 1', 1400);
+      say(g, d902, 'รับทราบค่ะ', 1300);
+      say(g, d901, 'ฝากเตรียมข้อมูลนักเรียนเสี่ยง มส. มาด้วยครับ', 30);
+    }
     db.raw.exec('COMMIT');
   }
   await call('POST', '/api/setup/step', { step: 'done' });
