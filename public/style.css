@@ -1169,3 +1169,35 @@ body:has(.ch-room) main { padding-bottom: 10px; }
 .ch-cls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .ch-cls > div { display: flex; flex-direction: column; gap: 6px; background: #f8fafc; border-radius: 14px; padding: 10px; }
 .ch-cls button, .ch-cls .btn { padding: 8px 10px; font-size: 14px; min-height: 0; width: 100%; } .ch-cl { display: flex; gap: 6px; } .ch-cl > * { flex: 1; text-align: center; }
 @media (max-width: 520px) { .ch-cls { grid-template-columns: 1fr; } }
+/* ===== สลิปเงินเดือน (v0.4.7) ===== */
+.sl { max-width: 820px; margin: 0 auto; }
+.sl-yh { font-weight: 800; color: var(--muted); margin: 0 4px 6px; }
+.sl-row { display: flex; align-items: center; gap: 12px; padding: 12px 10px; border-radius: 14px; text-decoration: none; color: inherit; }
+.sl-row:hover { background: #f5f7fb; } .sl-row + .sl-row { border-top: 1px solid var(--line); }
+.sl-ic { font-size: 24px; } .sl-rb { flex: 1; min-width: 0; display: flex; flex-direction: column; } .sl-go { font-size: 22px; color: #94a3b8; }
+.sl-warn { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+.sl-doc { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 14px; color: #0f172a; }
+.sl-dh { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; }
+.sl-dh img { width: 54px; height: 54px; object-fit: contain; } .sl-dh b { font-size: 18px; } .sl-dh div div { font-size: 14px; color: #334155; }
+.sl-who { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; margin-bottom: 12px; }
+.sl-who small { display: block; color: #64748b; font-size: 12px; } .sl-who b { font-size: 15px; }
+@media (min-width: 640px) { .sl-who { grid-template-columns: repeat(4, 1fr); } }
+.sl-t { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 10px; }
+.sl-t th, .sl-t td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+.sl-t thead th { background: #f1f5f9; } .sl-t tfoot th { background: #f8fafc; } .sl-t .r, .sl-list .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sl-net { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; background: #eef2ff; border-radius: 12px; padding: 12px 14px; margin: 6px 0 10px; }
+.sl-net span { font-weight: 700; } .sl-net b { font-size: 24px; color: #3730a3; } .sl-net small { color: #475569; flex-basis: 100%; }
+.sl-doc.blur .r, .sl-doc.blur .sl-net b, .sl-doc.blur .sl-net small { filter: blur(7px); user-select: none; }
+.sl-2 { display: grid; gap: 10px; } @media (min-width: 640px) { .sl-2 { grid-template-columns: 1fr 1fr; } }
+.sl-list { width: 100%; border-collapse: collapse; font-size: 14px; } .sl-list th, .sl-list td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.sl-list tbody tr[data-b], .sl-list tbody tr[data-s] { cursor: pointer; } .sl-list tbody tr[data-b]:hover, .sl-list tbody tr[data-s]:hover { background: #f5f7fb; }
+.sl-g2 { display: grid; gap: 8px 12px; margin: 8px 0 12px; } @media (min-width: 640px) { .sl-g2 { grid-template-columns: 1fr 1fr; } }
+.sl-imp { margin-top: 12px; } .sl-cols { display: grid; gap: 6px; margin: 8px 0 10px; } @media (min-width: 640px) { .sl-cols { grid-template-columns: 1fr 1fr; } }
+.sl-col { display: flex; align-items: center; gap: 8px; background: #f8fafc; border-radius: 12px; padding: 6px 8px; margin: 0; font-weight: 600; }
+.sl-col span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sl-col select { width: auto; flex: none; padding: 6px 8px; } .sl-col input { width: 20px; height: 20px; flex: none; }
+.sl-col.off { opacity: .5; } .sl-col.off select { visibility: hidden; }
+.sl-bh { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; } .sl-bh .pill { margin: 2px 0; }
+@media print { .sl-doc { border: 0; padding: 0; } }
+.sl button.danger.ghost { background: #fff; color: #e11d48; border-color: #fecdd3; }
+.sl-doc { overflow-x: auto; } .sl-list td { white-space: nowrap; }
+@media (max-width: 520px) { .sl-doc { padding: 14px 12px; } .sl-t { font-size: 13px; } .sl-t th, .sl-t td { padding: 5px 6px; } }

@@ -4,7 +4,7 @@
 //   #/chat?t=class       กลุ่มห้องเรียน (ครูประจำชั้น)
 //   #/chat?t=reports     ข้อความที่ถูกรายงาน (ผู้บริหาร/ผู้ดูแล)
 //   #/chat?r=ID          ห้องแชท · #/chat?r=ID&t=info ข้อมูลห้อง/สมาชิก
-import { shrink } from './web.js?v=0.4.6';
+import { shrink } from './web.js?v=0.4.7';
 
 const POLL_ROOM = 4000;
 const POLL_LIST = 15000;
