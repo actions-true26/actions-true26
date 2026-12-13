@@ -478,5 +478,41 @@ assert.equal(r.data.deposits, 1); assert.equal(r.data.points, 5);
 r = await call('PUT', '/api/waste/types', { types: [...wt.map((t) => ({ ...t })), { name: 'ถุงพลาสติก', unit: 'กก.', points: 0.5 }] }, admin); ok(r);
 assert.equal((await call('PUT', '/api/waste/types', { types: [{ name: 'x', points: -1 }] }, admin)).status, 400);
 
+// ---------- v0.4.5 เว็บไซต์โรงเรียน ----------
+const { DEMO_IMAGES } = await import(pathToFileURL(`${ROOT}/tests/site-fixtures.mjs`).href);
+const jpg = `data:image/jpeg;base64,${DEMO_IMAGES[0]}`;
+r = await call('GET', '/api/public/site'); ok(r, 'หน้าเว็บสาธารณะไม่ต้องเข้าระบบ'); assert.equal(r.data.staff, null, 'ค่าเริ่มต้นไม่แสดงบุคลากร'); assert.ok(r.data.stats.students > 0);
+assert.ok(!JSON.stringify(r.data).includes('40534'), 'ไม่มีข้อมูลรายบุคคลของนักเรียน');
+assert.equal((await call('GET', '/api/site/posts', null, teacher)).status, 403, 'ครูทั่วไปเข้าหลังบ้านเว็บไม่ได้');
+assert.equal((await call('POST', '/api/site/images', { data: jpg }, teacher)).status, 403);
+assert.equal((await call('POST', '/api/site/images', { data: 'data:image/jpeg;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+' }, admin)).status, 400, 'ไม่ใช่รูปจริง');
+assert.equal((await call('POST', '/api/site/images', { data: 'data:image/svg+xml;base64,PHN2Zz4=' }, admin)).status, 400, 'ไม่รับ SVG');
+r = await call('POST', '/api/site/images', { data: jpg }, admin); ok(r); const im1 = r.data.id;
+r = await call('POST', '/api/site/images', { data: `data:image/jpeg;base64,${DEMO_IMAGES[1]}` }, admin); ok(r); const im2 = r.data.id;
+let rq = await worker.fetch(new Request(`https://s.example/api/public/img/${im1}`), env, ctx); assert.equal(rq.status, 404, 'รูปที่ยังไม่ผูกข่าว คนทั่วไปดูไม่ได้');
+r = await call('POST', '/api/site/posts', { kind: 'news', title: 'ทดสอบข่าว <script>', body: 'บรรทัดแรก\n\nhttps://example.com', status: 'draft', images: [im1, im2], cover_id: im2 }, admin); ok(r); const pid = r.data.id;
+r = await call('GET', '/api/public/posts'); ok(r); assert.equal(r.data.total, 0, 'ร่างไม่แสดงบนเว็บ');
+assert.equal((await call('GET', `/api/public/posts/${pid}`)).status, 404);
+r = await call('POST', '/api/site/images', { data: `data:image/jpeg;base64,${DEMO_IMAGES[2]}` }, admin); const im3 = r.data.id;
+r = await call('POST', '/api/site/posts', { id: pid, kind: 'announce', title: 'ทดสอบข่าว <script>', body: 'แก้แล้ว', pinned: true, status: 'published', images: [im3, im2], cover_id: im2 }, admin); ok(r);
+assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM site_images WHERE id = ?').get(im1).n, 0, 'รูปที่เอาออกถูกลบ');
+r = await call('GET', '/api/public/site'); ok(r); assert.equal(r.data.posts.length, 1); assert.equal(r.data.pinned.length, 1); assert.equal(r.data.posts[0].cover_id, im2);
+r = await call('GET', `/api/public/posts/${pid}`); ok(r); assert.equal(r.data.post.views, 1); assert.deepEqual(r.data.post.images, [im2, im3], 'รูปหน้าปกขึ้นก่อน');
+rq = await worker.fetch(new Request(`https://s.example/api/public/img/${im2}`), env, ctx); assert.equal(rq.status, 200); assert.equal(rq.headers.get('content-type'), 'image/jpeg');
+const bytes = new Uint8Array(await rq.arrayBuffer()); assert.equal(bytes[0], 0xff); assert.equal(bytes[1], 0xd8);
+r = await call('GET', '/api/public/posts?kind=announce&q=ทดสอบ'); ok(r); assert.equal(r.data.total, 1);
+r = await call('GET', '/api/public/posts?kind=activity'); assert.equal(r.data.total, 0);
+// รูปของข่าวอื่นจะเอามาใส่ข่าวนี้ไม่ได้
+r = await call('POST', '/api/site/posts', { kind: 'news', title: 'ข่าว 2', status: 'draft', images: [im2] }, admin); assert.equal(r.status, 400, 'รูปของข่าวอื่น');
+assert.equal((await call('POST', '/api/site/posts', { kind: 'x', title: 'a', status: 'draft' }, admin)).status, 400);
+assert.equal((await call('POST', '/api/site/posts', { kind: 'news', title: ' ', status: 'draft' }, admin)).status, 400);
+// ตั้งค่าเว็บ
+assert.equal((await call('PUT', '/api/site/settings', { facebook: 'javascript:alert(1)' }, admin)).status, 400, 'ลิงก์ต้องเป็น https');
+ok(await call('PUT', '/api/site/settings', { hero: 'ยินดีต้อนรับ', show_staff: true, show_stats: false, facebook: 'https://facebook.com/demo' }, admin));
+r = await call('GET', '/api/public/site'); assert.equal(r.data.site.hero, 'ยินดีต้อนรับ'); assert.ok(r.data.staff.length > 0); assert.equal(r.data.stats, null);
+assert.ok(!('email' in r.data.staff[0]) && !('phone' in r.data.staff[0]), 'ไม่เปิดเผยอีเมล/เบอร์ครู');
+ok(await call('DELETE', `/api/site/posts/${pid}`, undefined, admin));
+assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM site_images').get().n, 0, 'ลบข่าวแล้วลบรูปด้วย');
+
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);

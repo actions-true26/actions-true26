@@ -14,6 +14,7 @@ const ASSETS = {
   async fetch(req) {
     let p = new URL(req.url).pathname;
     if (p === '/') p = '/index.html';
+    else if (p.endsWith('/')) p += 'index.html';
     try {
       const body = await readFile(`${ROOT}/public${p}`);
       return new Response(body, { headers: { 'content-type': TYPES[extname(p)] || 'application/octet-stream' } });

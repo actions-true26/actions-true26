@@ -3,6 +3,8 @@
 // รหัสผ่านทุกบัญชี: demo123456
 import { hashPassword } from '../src/util.js';
 
+import { DEMO_IMAGES } from './site-fixtures.mjs';
+
 const PW = 'demo123456';
 let rs = 20260611;
 const rnd = () => ((rs = (rs * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -47,7 +49,7 @@ export async function seed(worker, env) {
   // ครู 36 คน + ผู้บริหาร + เจ้าหน้าที่ประตู
   const staff = [
     { display_name: 'นายวิทยา ตัวอย่างดี', email: 'd901@demo.local', staff_code: 'D901', position: 'ผู้อำนวยการ', roles: ['director', 'teacher'] },
-    { display_name: 'นางสาวกานดา รองดี', email: 'd902@demo.local', staff_code: 'D902', position: 'รองผู้อำนวยการ', roles: ['director', 'timetable', 'registrar', 'duty', 'waste', 'teacher'] },
+    { display_name: 'นางสาวกานดา รองดี', email: 'd902@demo.local', staff_code: 'D902', position: 'รองผู้อำนวยการ', roles: ['director', 'timetable', 'registrar', 'duty', 'waste', 'web', 'teacher'] },
     { display_name: 'นายประตู มั่นคง', email: 'd050@demo.local', staff_code: 'D050', position: 'ครู', subject_group: 'กิจการนักเรียน', roles: ['teacher', 'gate', 'discipline', 'waste'] },
   ];
   let k = 1;
@@ -203,6 +205,31 @@ export async function seed(worker, env) {
       const got = db.raw.prepare("SELECT type_id, type_name, unit, SUM(qty) q FROM waste_deposits WHERE on_date <= ? GROUP BY type_id").all(on);
       for (const g of got) db.raw.prepare("INSERT INTO waste_donations (on_date, recipient, type_id, type_name, unit, qty, batch, by_user) VALUES (?, 'ลุงสมชาย (ซาเล้ง)', ?, ?, ?, ?, 'seed-don1', ?)").run(on, g.type_id, g.type_name, g.unit, Math.round(g.q * 10) / 10, keeper);
     }
+
+    // เว็บไซต์: ข้อมูลโรงเรียนตัวอย่าง + ข่าว 5 เรื่อง (รูปสังเคราะห์)
+    db.raw.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('site', ?)").run(JSON.stringify({
+      hero: 'โรงเรียนคุณธรรม มุ่งพัฒนาผู้เรียนให้เก่ง ดี มีความสุข', motto: 'ความรู้คู่คุณธรรม',
+      about: 'โรงเรียนสาธิตตัวอย่างนี้เป็นข้อมูลสมมติสำหรับทดลองใช้ระบบ ActionsTrue26\n\nเปิดสอนตั้งแต่ชั้นมัธยมศึกษาปีที่ 1 ถึง 6',
+      vision: 'ผู้เรียนมีคุณภาพตามมาตรฐาน มีคุณธรรม และใช้เทคโนโลยีอย่างสร้างสรรค์', mission: '1. พัฒนาผู้เรียนให้มีคุณภาพ\n2. ส่งเสริมคุณธรรมจริยธรรม\n3. พัฒนาครูให้เป็นมืออาชีพ',
+      identity: 'ยิ้ม ไหว้ ทักทาย', address: '99 หมู่ 9 ตำบลตัวอย่าง อำเภอเมือง จังหวัดตัวอย่าง 00000', phone: '045-000-000', email: 'demo@school.example',
+      facebook: '', website: '', map_url: '', show_staff: true, show_stats: true }));
+    const web = db.raw.prepare("SELECT user_id FROM staff_profiles WHERE staff_code = 'D902'").get().user_id;
+    const POSTS = [
+      ['announce', 'ประกาศรับสมัครนักเรียน ปีการศึกษา 2570 (ตัวอย่าง)', 'โรงเรียนเปิดรับสมัครนักเรียนชั้น ม.1 และ ม.4\n\nรายละเอียดเป็นข้อมูลตัวอย่างสำหรับทดลองระบบ', 1, [0]],
+      ['activity', 'กิจกรรมวันพ่อแห่งชาติ (ตัวอย่าง)', 'นักเรียนร่วมกิจกรรมเทิดพระเกียรติ จัดนิทรรศการ และบำเพ็ญประโยชน์รอบโรงเรียน', 0, [1, 2, 3]],
+      ['news', 'ธนาคารขยะ ส่งมอบขยะรีไซเคิลให้ผู้เก็บขยะ (ตัวอย่าง)', 'นักเรียนนำขยะรีไซเคิลมาฝากแลกคะแนนความดี และโรงเรียนรวบรวมบริจาคให้ผู้เก็บขยะในชุมชน', 0, [2]],
+      ['news', 'ผลการแข่งขันทักษะวิชาการ (ตัวอย่าง)', 'ขอแสดงความยินดีกับนักเรียนที่ได้รับรางวัลในการแข่งขันทักษะวิชาการระดับเขตพื้นที่', 0, [3, 0]],
+      ['news', 'ร่างข่าวยังไม่เผยแพร่ (ตัวอย่าง)', 'ข่าวนี้เป็นร่าง จะไม่แสดงบนเว็บไซต์', 0, []],
+    ];
+    POSTS.forEach(([kind, title, body, pin, ims], i) => {
+      const pub = i < 4;
+      const at = addDays(today, -i * 3) + ' 09:00:00';
+      const pid = db.raw.prepare('INSERT INTO site_posts (kind, title, body, pinned, status, published_at, author_id, views) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(kind, title, body, pin, pub ? 'published' : 'draft', pub ? at : null, web, pub ? 20 + i * 7 : 0).lastInsertRowid;
+      const ids = ims.map((k, j) => db.raw.prepare('INSERT INTO site_images (post_id, mime, data, bytes, sort_order, by_user) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(pid, 'image/jpeg', DEMO_IMAGES[k], Math.floor(DEMO_IMAGES[k].length * 0.75), j, web).lastInsertRowid);
+      if (ids.length) db.raw.prepare('UPDATE site_posts SET cover_id = ? WHERE id = ?').run(ids[0], pid);
+    });
     db.raw.exec('COMMIT');
   }
   await call('POST', '/api/setup/step', { step: 'done' });
