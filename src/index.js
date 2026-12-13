@@ -15,6 +15,7 @@ import * as club from './clubs.js';
 import * as reg from './registrar.js';
 import * as duty from './duty.js';
 import * as waste from './waste.js';
+import * as site from './site.js';
 
 const routes = [
   // สาธารณะ
@@ -84,10 +85,21 @@ const routes = [
   ['GET', '/api/subs/mine', (c) => sf.mine(c.env, c.user)],
   ['POST', '/api/subs/seen', (c) => sf.seen(c.env, c.req, c.user)],
   ['GET', '/api/subs/stats', (c) => sf.stats(c.env, c.url, c.user)],
-  // งานทะเบียน (v0.4.4)
+  // งานทะเบียน (v0.4.3)
   ['GET', '/api/reg/students', (c) => reg.students(c.env, c.url, c.user)],
   ['POST', /^\/api\/reg\/students\/(\d+)\/status$/, (c, m) => reg.setStatus(c.env, c.req, c.user, Number(m[1]))],
   // ชุมนุม (v0.4.2)
+  // เว็บไซต์โรงเรียน (v0.4.5) — /api/public/* ไม่ต้องเข้าระบบ
+  ['GET', '/api/public/site', (c) => site.publicSite(c.env)],
+  ['GET', '/api/public/posts', (c) => site.publicPosts(c.env, c.url)],
+  ['GET', /^\/api\/public\/posts\/(\d+)$/, (c, m) => site.publicPost(c.env, Number(m[1]))],
+  ['GET', /^\/api\/public\/img\/(\d+)$/, (c, m) => site.image(c.env, c.req, c.user, Number(m[1]))],
+  ['GET', '/api/site/posts', (c) => site.adminList(c.env, c.url, c.user)],
+  ['GET', /^\/api\/site\/posts\/(\d+)$/, (c, m) => site.adminGet(c.env, c.user, Number(m[1]))],
+  ['POST', '/api/site/posts', (c) => site.save(c.env, c.req, c.user)],
+  ['DELETE', /^\/api\/site\/posts\/(\d+)$/, (c, m) => site.remove(c.env, c.req, c.user, Number(m[1]))],
+  ['POST', '/api/site/images', (c) => site.upload(c.env, c.req, c.user)],
+  ['PUT', '/api/site/settings', (c) => site.putSite(c.env, c.req, c.user)],
   ['GET', '/api/heart', (c) => duty.summary(c.env, c.url, c.user)],
   ['GET', '/api/duty/day', (c) => duty.day(c.env, c.url, c.user)],
   ['POST', '/api/duty/check', (c) => duty.check(c.env, c.req, c.user)],
