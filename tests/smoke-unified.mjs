@@ -638,5 +638,89 @@ assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM site_images').get().n, 0, '�
   assert.equal(last.status, 429, 'ส่งถี่เกินไป');
 }
 
+// ---------- v0.4.7 สลิปเงินเดือน ----------
+{
+  const { bahtText, parseSalaryTable } = await import(pathToFileURL(`${ROOT}/public/salary.js`).href);
+  const { toSatang } = await import(pathToFileURL(`${ROOT}/src/salary.js`).href);
+  assert.equal(toSatang('12,345.5'), 1234550); assert.equal(toSatang(''), 0); assert.equal(toSatang('-'), 0); assert.ok(Number.isNaN(toSatang('1.234'))); assert.ok(Number.isNaN(toSatang('-5')));
+  assert.equal(bahtText(2178000), 'สองหมื่นหนึ่งพันเจ็ดร้อยแปดสิบบาทถ้วน');
+  assert.equal(bahtText(10100), 'หนึ่งร้อยเอ็ดบาทถ้วน');
+  assert.equal(bahtText(1125), 'สิบเอ็ดบาทยี่สิบห้าสตางค์');
+  assert.equal(bahtText(100000100), 'หนึ่งล้านเอ็ดบาทถ้วน');
+  assert.equal(bahtText(2100), 'ยี่สิบเอ็ดบาทถ้วน');
+  const pt = parseSalaryTable([['รายงานเงินเดือน'], ['ลำดับ', 'รหัสครู', 'ชื่อ-สกุล', 'ตำแหน่ง', 'เลขที่บัญชี', 'เงินเดือน', 'ภาษี', 'หักสหกรณ์', 'รวมรับ', 'รับสุทธิ'],
+    ['1', 'T1', 'ก', 'ครู', '123-4-56789-0', '20,000', '500', '1,000', '20,000', '18,500']]);
+  assert.deepEqual(pt.cols.map((c) => [c.name, c.kind]), [['เงินเดือน', 'in'], ['ภาษี', 'out'], ['หักสหกรณ์', 'out']], 'เดารับ/หัก และตัดเลขบัญชี/ยอดรวม');
+  assert.ok(pt.skipped.includes('เลขที่บัญชี') && pt.has_net && pt.rows[0].net === '18,500');
+
+  const uid = (code) => DB.raw.prepare('SELECT user_id AS id FROM staff_profiles WHERE staff_code = ?').get(code).id;
+  const tId = uid('D026'), gId = uid('D050'), dId = uid('D901');
+  DB.raw.prepare("INSERT INTO user_roles (user_id, role_key) VALUES (?, 'finance')").run(gId);
+  const fin = gate;
+  let x = await call('POST', '/api/auth/login', { login: '0812345678', password: 'parentpass12' }); ok(x); const par = x.cookie;
+  const items = [{ name: 'เงินเดือน', kind: 'in' }, { name: 'เงินวิทยฐานะ', kind: 'in' }, { name: 'ภาษี', kind: 'out' }, { name: 'สหกรณ์', kind: 'out' }];
+  const tName = DB.raw.prepare('SELECT display_name n FROM users WHERE id = ?').get(tId).n;
+  const rows = [
+    { code: 'D026', values: ['25,000.00', '3,500', '850', '5,000'], net: '22,650.00' },
+    { code: '', name: 'นาย ' + DB.raw.prepare('SELECT display_name n FROM users WHERE id = ?').get(dId).n.replace(/^(นาย|นางสาว|นาง)/, ''), values: ['40000', '', '2000', ''] },
+    { code: 'X999', name: 'คนนอกระบบ', values: ['10000', '', '', ''] },
+  ];
+  const body = { period: '2026-11', title: 'เงินเดือน', pay_date: '2026-11-27', items, rows };
+  assert.equal((await call('POST', '/api/salary/import', { ...body, dry_run: true }, teacher)).status, 403, 'ครูนำเข้าไม่ได้');
+  assert.equal((await call('POST', '/api/salary/import', { ...body, dry_run: true }, director)).status, 403, 'ผู้บริหารไม่ได้เป็นการเงินโดยอัตโนมัติ');
+  assert.equal((await call('GET', '/api/salary/batches', null, director)).status, 403);
+  assert.equal((await call('GET', '/api/salary/my', null, par)).status, 403, 'ผู้ปกครองไม่มีสลิป');
+  x = await call('POST', '/api/salary/import', { ...body, dry_run: true }, fin); ok(x);
+  assert.equal(x.data.ok, false); assert.equal(x.data.unmatched_count, 1); assert.equal(x.data.count, 2); assert.equal(x.data.sum.net, 2265000 + 3800000);
+  // ข้อผิดพลาด: ตัวเลขผิด · ซ้ำ · สุทธิไม่ตรง · หักเกินรับ
+  x = await call('POST', '/api/salary/import', { ...body, rows: [{ code: 'D026', values: ['abc', '', '', ''] }, { code: 'D026', values: ['1', '', '', ''] }, { code: 'D901', values: ['100', '', '', ''], net: '99' }, { code: 'D050', values: ['100', '', '500', ''] }], dry_run: true }, fin);
+  assert.equal(x.data.error_count, 4, JSON.stringify(x.data.errors));
+  for (const bad of [{ period: '2026-13' }, { items: [] }, { items: [{ name: 'ก', kind: 'in' }, { name: 'ก', kind: 'out' }] }, { items: [{ name: 'หัก', kind: 'out' }] }, { rows: 'x' }, { rows: [null] }, { pay_date: '2026-02-31x' }]) {
+    const y = await call('POST', '/api/salary/import', { ...body, ...bad }, fin); assert.equal(y.status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await call('POST', '/api/salary/import', body, fin)).status, 200, 'ไม่ skip = ส่ง ok:false');
+  assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM salary_batches').get().n, 0, 'ยังไม่บันทึกเมื่อมีคนที่ไม่ตรง');
+  x = await call('POST', '/api/salary/import', { ...body, skip_unmatched: true }, fin); ok(x); const bid = x.data.id; assert.equal(x.data.count, 2); assert.equal(x.data.skipped, 1);
+  x = await call('GET', '/api/salary/my', null, teacher); ok(x); assert.equal(x.data.rows.length, 0, 'ฉบับร่าง ครูยังไม่เห็น');
+  x = await call('GET', `/api/salary/batches/${bid}`, null, fin); ok(x); assert.equal(x.data.slips.length, 2); assert.ok(x.data.missing.length > 0);
+  const tSlip = x.data.slips.find((s) => s.user_id === tId).id;
+  assert.equal((await call('GET', `/api/salary/my/${tSlip}`, null, teacher)).status, 404, 'ฉบับร่างเปิดไม่ได้');
+  ok(await call('POST', `/api/salary/batches/${bid}/publish`, { publish: true }, fin));
+  x = await call('GET', '/api/noti', null, teacher); assert.ok(x.data.items.some((n) => n.kind === 'salary' && n.title.includes('พฤศจิกายน 2569')), 'แจ้งเตือนครู');
+  x = await call('GET', '/api/salary/my', null, teacher); ok(x); assert.equal(x.data.rows.length, 1); assert.equal(x.data.rows[0].viewed_at, null);
+  x = await call('GET', `/api/salary/my/${tSlip}`, null, teacher); ok(x);
+  assert.equal(x.data.slip.gross, 2850000); assert.equal(x.data.slip.deduct, 585000); assert.equal(x.data.slip.net, 2265000);
+  assert.deepEqual(x.data.slip.deductions.map((d) => d.name), ['ภาษี', 'สหกรณ์']); assert.equal(x.data.slip.person.name, tName);
+  assert.ok(DB.raw.prepare('SELECT viewed_at FROM salary_slips WHERE id = ?').get(tSlip).viewed_at, 'บันทึกว่าเปิดดูแล้ว');
+  const dSlip = DB.raw.prepare('SELECT id FROM salary_slips WHERE batch_id = ? AND user_id = ?').get(bid, dId).id;
+  assert.equal((await call('GET', `/api/salary/my/${dSlip}`, null, teacher)).status, 404, 'ดูสลิปคนอื่นไม่ได้');
+  assert.equal((await call('GET', `/api/salary/slips/${dSlip}`, null, teacher)).status, 403);
+  assert.equal((await call('GET', `/api/salary/slips/${tSlip}`, null, director)).status, 403, 'ผู้บริหารดูสลิปครูไม่ได้');
+  const before = DB.raw.prepare("SELECT COUNT(*) n FROM audit_log WHERE action = 'salary.view'").get().n;
+  ok(await call('GET', `/api/salary/slips/${tSlip}`, null, fin));
+  assert.equal(DB.raw.prepare("SELECT COUNT(*) n FROM audit_log WHERE action = 'salary.view'").get().n, before + 1, 'บันทึกการเปิดดูของงานการเงิน');
+  ok(await call('GET', `/api/salary/slips/${tSlip}`, null, admin));
+  // เผยแพร่แล้ว → นำเข้าทับ/ลบไม่ได้ · ยกเลิกเผยแพร่แล้วนำเข้าทับได้
+  x = await call('POST', '/api/salary/import', { ...body, rows: [rows[0]], dry_run: true }, fin); assert.equal(x.data.ok, false); assert.ok(x.data.errors[0].includes('เผยแพร่แล้ว'));
+  assert.equal((await call('DELETE', `/api/salary/batches/${bid}`, undefined, fin)).status, 400);
+  ok(await call('POST', `/api/salary/batches/${bid}/publish`, { publish: false }, fin));
+  x = await call('GET', '/api/salary/my', null, teacher); assert.equal(x.data.rows.length, 0);
+  x = await call('POST', '/api/salary/import', { ...body, rows: [rows[0]] }, fin); ok(x); assert.equal(x.data.id, bid, 'แทนที่ชุดเดิม');
+  assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM salary_slips WHERE batch_id = ?').get(bid).n, 1);
+  ok(await call('POST', `/api/salary/batches/${bid}/publish`, { publish: true, notify: false }, fin));
+  // ชุดที่ 2 (ตกเบิก) ฉบับร่าง → ลบได้
+  x = await call('POST', '/api/salary/import', { ...body, title: 'ตกเบิก', items: [{ name: 'ตกเบิกเงินเดือน', kind: 'in' }], rows: [{ code: 'D026', values: ['1,200.50'] }] }, fin); ok(x); const b2 = x.data.id;
+  ok(await call('POST', `/api/salary/batches/${b2}/publish`, {}, fin));
+  x = await call('GET', '/api/salary/my/year?y=2026', null, teacher); ok(x);
+  assert.equal(x.data.months.length, 2); assert.equal(x.data.total.gross, 2850000 + 120050); assert.deepEqual(x.data.years, [2026]);
+  assert.equal(x.data.items.find((i) => i.name === 'ภาษี').amount, 85000);
+  assert.equal((await call('GET', '/api/salary/my/year?y=99', null, teacher)).status, 400);
+  ok(await call('POST', `/api/salary/batches/${b2}/publish`, { publish: false }, fin));
+  ok(await call('DELETE', `/api/salary/batches/${b2}`, undefined, fin));
+  assert.equal(DB.raw.prepare('SELECT COUNT(*) n FROM salary_slips WHERE batch_id = ?').get(b2).n, 0);
+  x = await call('GET', '/api/salary/batches', null, fin); ok(x); assert.equal(x.data.rows.length, 1); assert.equal(x.data.rows[0].viewed, 0, 'นำเข้าทับแล้วต้องนับเปิดดูใหม่');
+  assert.equal(DB.raw.prepare("SELECT COUNT(*) n FROM audit_log WHERE action LIKE 'salary.%'").get().n >= 8, true);
+}
+
 const n = DB.raw.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
 console.log('ระบบรวมผ่านทุกข้อ  audit rows:', n);

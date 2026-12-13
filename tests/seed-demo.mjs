@@ -267,6 +267,28 @@ export async function seed(worker, env) {
       say(g, d902, 'รับทราบค่ะ', 1300);
       say(g, d901, 'ฝากเตรียมข้อมูลนักเรียนเสี่ยง มส. มาด้วยครับ', 30);
     }
+
+    // สลิปเงินเดือนตัวอย่าง (ตัวเลขสมมุติ): เดือนก่อน = เผยแพร่แล้ว · เดือนนี้ = ฉบับร่าง · D050 เป็นงานการเงิน
+    {
+      const sid = (c) => db.raw.prepare('SELECT user_id FROM staff_profiles WHERE staff_code = ?').get(c).user_id;
+      db.raw.prepare("INSERT OR IGNORE INTO user_roles (user_id, role_key) VALUES (?, 'finance')").run(sid('D050'));
+      const staff = db.raw.prepare("SELECT u.id FROM users u WHERE u.kind = 'staff' AND u.status = 'active' ORDER BY u.id").all();
+      const items = [{ name: 'เงินเดือน', kind: 'in' }, { name: 'เงินวิทยฐานะ', kind: 'in' }, { name: 'เงินช่วยค่าครองชีพ', kind: 'in' }, { name: 'ภาษี', kind: 'out' }, { name: 'กบข.', kind: 'out' }, { name: 'สหกรณ์ออมทรัพย์', kind: 'out' }, { name: 'ฌกส.', kind: 'out' }];
+      const now = new Date(Date.now() + 7 * 3600e3);
+      const ym = (d) => d.toISOString().slice(0, 7);
+      const prev = ym(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15)));
+      const fin = sid('D050');
+      for (const [period, status] of [[prev, 'published'], [ym(now), 'draft']]) {
+        const bid = db.raw.prepare("INSERT INTO salary_batches (period, title, pay_date, items, status, created_by, published_by, published_at) VALUES (?, 'เงินเดือน', ?, ?, ?, ?, ?, CASE WHEN ? = 'published' THEN datetime('now') END)")
+          .run(period, `${period}-27`, JSON.stringify(items), status, fin, status === 'published' ? fin : null, status).lastInsertRowid;
+        staff.forEach((u, i) => {
+          const base = (15000 + ((u.id * 7919) % 30) * 1000) * 100;
+          const a = [base, i % 3 === 0 ? 350000 : 0, base < 1800000 ? 100000 : 0, Math.round(base * 0.03), Math.round(base * 0.03), (i % 4) * 100000, 12000];
+          const g = a[0] + a[1] + a[2], d = a[3] + a[4] + a[5] + a[6];
+          db.raw.prepare('INSERT INTO salary_slips (batch_id, user_id, amounts, gross, deduct, net) VALUES (?, ?, ?, ?, ?, ?)').run(bid, u.id, JSON.stringify(a), g, d, g - d);
+        });
+      }
+    }
     db.raw.exec('COMMIT');
   }
   await call('POST', '/api/setup/step', { step: 'done' });
