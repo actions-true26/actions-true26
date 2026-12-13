@@ -4,6 +4,7 @@
 //   ขอออก: ประตู/ฝ่ายปกครองกด "ออกแล้ว" / "กลับแล้ว" ผู้ปกครองได้รับแจ้งทุกขั้น
 import { all, one, run, audit, currentTerm } from './db.js';
 import { requireUser } from './auth.js';
+import { unreadCount as chatUnread } from './chat.js';
 import { json, need, readJson, isDate, isTime, todayTH, addDays } from './util.js';
 
 export const REQ_KINDS = { sick: 'ลาป่วย', personal: 'ลากิจ', exit: 'ขอออกนอกโรงเรียน' };
@@ -45,7 +46,7 @@ export async function notiCount(env, user) {
   const n = (await one(env.DB, 'SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL', user.id)).n;
   // ล้างของเก่าเกิน 90 วันทีละน้อย (ไม่ต้องตั้งงานตามเวลา)
   if (Math.random() < 0.02) await run(env.DB, "DELETE FROM notifications WHERE created_at < datetime('now', '-90 days')");
-  return json({ unread: n });
+  return json({ unread: n, chat: await chatUnread(env.DB, user.id) });
 }
 export async function notiRead(env, req, user) {
   requireUser(user);

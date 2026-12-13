@@ -1,5 +1,6 @@
 // ระบบรวม: หน้าแรกตามบทบาท ตารางสอน ธนาคารความดี เช็คสาย/กักแถว ข้อมูลนักเรียน ภาพรวมผู้บริหาร
 import { homeInfo } from './staffing.js';
+import { unreadCount as chatUnread } from './chat.js';
 import { all, one, run, audit, currentTerm, getSetting } from './db.js';
 import { hasRole, requireUser, requireRole, createInvite } from './auth.js';
 import { HttpError, json, need, readJson, isDate, todayTH, chunk } from './util.js';
@@ -36,7 +37,7 @@ export async function home(env, user) {
   const db = env.DB;
   const term = await termOrNull(db);
   const today = todayTH();
-  const out = { user, term, today, weekday: weekdayOf(today) };
+  const out = { user, term, today, weekday: weekdayOf(today), chat_unread: await chatUnread(db, user.id) };
   if (STAFF(user)) {
     const prof = await one(db, 'SELECT staff_code, position, subject_group, photo_url FROM staff_profiles WHERE user_id = ?', user.id);
     out.profile = prof || {};
@@ -525,7 +526,10 @@ export async function dashboard(env, url, user) {
 export async function createStudentLogins(env, request, user) {
   requireUser(user);
   const db = env.DB;
-  const { classroom_id, reset } = await readJson(request);
+  const b = await readJson(request);
+  const classroom_id = Number(b.classroom_id);
+  const reset = b.reset;
+  need(Number.isInteger(classroom_id) && classroom_id > 0, 'เลือกห้องเรียน');
   const term = await needTerm(db);
   const mine = await one(db, 'SELECT 1 FROM classroom_teachers WHERE classroom_id = ? AND user_id = ?', classroom_id, user.id);
   need(mine || hasRole(user, 'registrar'), 'เฉพาะครูประจำชั้นหรืองานทะเบียน', 403);

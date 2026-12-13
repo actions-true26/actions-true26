@@ -16,6 +16,7 @@ import * as reg from './registrar.js';
 import * as duty from './duty.js';
 import * as waste from './waste.js';
 import * as site from './site.js';
+import * as chat from './chat.js';
 
 const routes = [
   // สาธารณะ
@@ -100,6 +101,24 @@ const routes = [
   ['DELETE', /^\/api\/site\/posts\/(\d+)$/, (c, m) => site.remove(c.env, c.req, c.user, Number(m[1]))],
   ['POST', '/api/site/images', (c) => site.upload(c.env, c.req, c.user)],
   ['PUT', '/api/site/settings', (c) => site.putSite(c.env, c.req, c.user)],
+  // แชท (v0.4.6)
+  ['GET', '/api/chat/rooms', (c) => chat.rooms(c.env, c.user)],
+  ['GET', '/api/chat/unread', (c) => chat.unread(c.env, c.user)],
+  ['GET', '/api/chat/contacts', (c) => chat.contacts(c.env, c.url, c.user)],
+  ['POST', '/api/chat/dm', (c) => chat.openDm(c.env, c.req, c.user)],
+  ['POST', '/api/chat/groups', (c) => chat.createGroup(c.env, c.req, c.user)],
+  ['GET', '/api/chat/class', (c) => chat.classOptions(c.env, c.user)],
+  ['POST', '/api/chat/class', (c) => chat.syncClass(c.env, c.req, c.user)],
+  ['GET', /^\/api\/chat\/rooms\/(\d+)\/messages$/, (c, m) => chat.messages(c.env, c.url, c.user, Number(m[1]))],
+  ['POST', /^\/api\/chat\/rooms\/(\d+)\/messages$/, (c, m) => chat.send(c.env, c.req, c.user, Number(m[1]))],
+  ['POST', /^\/api\/chat\/rooms\/(\d+)\/read$/, (c, m) => chat.markRead(c.env, c.req, c.user, Number(m[1]))],
+  ['PUT', /^\/api\/chat\/rooms\/(\d+)$/, (c, m) => chat.updateRoom(c.env, c.req, c.user, Number(m[1]))],
+  ['DELETE', /^\/api\/chat\/messages\/(\d+)$/, (c, m) => chat.removeMessage(c.env, c.user, Number(m[1]))],
+  ['POST', /^\/api\/chat\/messages\/(\d+)\/report$/, (c, m) => chat.report(c.env, c.req, c.user, Number(m[1]))],
+  ['POST', '/api/chat/files', (c) => chat.uploadFile(c.env, c.req, c.user)],
+  ['GET', /^\/api\/chat\/files\/(\d+)$/, (c, m) => chat.file(c.env, c.user, Number(m[1]))],
+  ['GET', '/api/chat/reports', (c) => chat.reports(c.env, c.url, c.user)],
+  ['POST', /^\/api\/chat\/reports\/(\d+)\/resolve$/, (c, m) => chat.resolveReport(c.env, c.req, c.user, Number(m[1]))],
   ['GET', '/api/heart', (c) => duty.summary(c.env, c.url, c.user)],
   ['GET', '/api/duty/day', (c) => duty.day(c.env, c.url, c.user)],
   ['POST', '/api/duty/check', (c) => duty.check(c.env, c.req, c.user)],
