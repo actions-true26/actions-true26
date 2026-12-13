@@ -1,6 +1,6 @@
 // เก็บหน้าเว็บไว้ใช้ตอนออฟไลน์ (ไม่เก็บ /api)
-const CACHE = 'at26-shell-v0.4.4';
-const SHELL = ['/', '/index.html', '/app.js?v=0.4.4', '/school.js?v=0.4.4', '/check.js?v=0.4.4', '/export.js?v=0.4.4', '/good.js?v=0.4.4', '/gate.js?v=0.4.4', '/stats.js?v=0.4.4', '/myclass.js?v=0.4.4', '/student.js?v=0.4.4', '/staff.js?v=0.4.4', '/score.js?v=0.4.4', '/req.js?v=0.4.4', '/club.js?v=0.4.4', '/reg.js?v=0.4.4', '/xlsx.js?v=0.4.4', '/heart.js?v=0.4.4', '/waste.js?v=0.4.4', '/style.css?v=0.4.4', '/manifest.webmanifest', '/icon.svg'];
+const CACHE = 'at26-shell-v0.4.5';
+const SHELL = ['/', '/index.html', '/app.js?v=0.4.5', '/school.js?v=0.4.5', '/check.js?v=0.4.5', '/export.js?v=0.4.5', '/good.js?v=0.4.5', '/gate.js?v=0.4.5', '/stats.js?v=0.4.5', '/myclass.js?v=0.4.5', '/student.js?v=0.4.5', '/staff.js?v=0.4.5', '/score.js?v=0.4.5', '/req.js?v=0.4.5', '/club.js?v=0.4.5', '/reg.js?v=0.4.5', '/xlsx.js?v=0.4.5', '/heart.js?v=0.4.5', '/waste.js?v=0.4.5', '/web.js?v=0.4.5', '/style.css?v=0.4.5', '/manifest.webmanifest', '/icon.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
@@ -15,6 +15,6 @@ self.addEventListener('fetch', (e) => {
         if (res.ok) caches.open(CACHE).then((c) => c.put(e.request, res.clone()));
         return res;
       })
-      .catch(() => caches.match(e.request).then((r) => r || caches.match('/index.html'))),
+      .catch(() => caches.match(e.request).then((r) => r || (url.pathname.startsWith('/site') ? undefined : caches.match('/index.html')))),
   );
 });

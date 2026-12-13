@@ -1088,3 +1088,17 @@ tr.ws-void td { color: #9ca3af; text-decoration: line-through; } tr.ws-void td .
 .ws-don { padding: 10px 0; border-bottom: 1px solid var(--line); } .ws-don:last-child { border-bottom: 0; }
 .ws-dh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 6px; } .ws-dh small { flex: 1; min-width: 140px; }
 .ws-don.ws-void .ws-chips span, .ws-don.ws-void b { text-decoration: line-through; color: #9ca3af; }
+/* ===== งานเว็บไซต์ ===== */
+.wb { max-width: 980px; margin: 0 auto; } .wb .sc-chips a { font-size: 13px; }
+.wb-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; } .wb-bar select { width: auto; flex: 1; min-width: 160px; }
+.wb-row { display: flex; gap: 12px; align-items: center; text-decoration: none; color: inherit; padding: 10px 12px; }
+.wb-row img, .wb-noimg { width: 84px; height: 60px; border-radius: 10px; object-fit: cover; flex: none; background: #eef2ff; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+.wb-rb { display: flex; flex-direction: column; min-width: 0; flex: 1; } .wb-rb b { overflow-wrap: anywhere; } .wb-rb small:last-child { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.wb-ed textarea { min-height: 90px; }
+.wb-imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 6px 0 8px; }
+.wb-img { position: relative; border-radius: 12px; overflow: hidden; border: 2px solid transparent; aspect-ratio: 4 / 3; background: #f3f4f6; }
+.wb-img.cv { border-color: #f59e0b; } .wb-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wb-img span { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding: 4px; background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+.wb-img button { min-height: 30px; width: 30px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: #111; border: 0; font-size: 14px; }
+.wb-img.cv button[data-a=cv] { background: #f59e0b; color: #fff; }
+.wb-acts { flex-wrap: wrap; }

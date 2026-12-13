@@ -5,7 +5,7 @@
 //   #/waste?t=types         ประเภทขยะ และคะแนนความดีต่อหน่วย
 //   #/waste?t=imp           นำเข้ารายการฝากจากไฟล์ (มีไฟล์ตัวอย่าง)
 //   #/waste?student=ID      สมุดสะสมของนักเรียน (นักเรียน/ผู้ปกครอง/ครู)
-import { downloadCSV } from './reg.js?v=0.4.4';
+import { downloadCSV } from './reg.js?v=0.4.5';
 
 const num = (n) => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 3 });
 const opId = () => 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
