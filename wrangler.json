@@ -7,7 +7,9 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": [
+      "/api/*"
+    ]
   },
   "d1_databases": [
     {
@@ -18,9 +20,22 @@
     }
   ],
   "vars": {
-    "APP_VERSION": "0.4.7",
-    "RELEASES_URL": "https://actions.info/releases.json",
-    "HUB_URL": "https://actions.info"
+    "APP_VERSION": "0.6.0",
+    "RELEASES_URL": "https://actions.samadio.com/releases.json",
+    "HUB_URL": "https://actions.samadio.com"
   },
-  "observability": { "enabled": true }
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": [
+      "0 19 * * *"
+    ]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "00000000000000000000000000000000"
+    }
+  ]
 }
